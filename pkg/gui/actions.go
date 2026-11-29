@@ -147,7 +147,7 @@ func (c *menuController) setPreventIdleSleep(checked bool) {
 func (c *menuController) setDisableChargingPreSleep(checked bool) {
 	if _, err := c.api.SetDisableChargingPreSleep(checked); err != nil {
 		slog.Error("Failed to set disable charging pre sleep", "error", err)
-		showAlert(tr("Failed to set prevent idle sleep"), err.Error())
+		showAlert(tr("Failed to set disable charging before sleep"), err.Error())
 	}
 }
 
