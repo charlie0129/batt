@@ -42,6 +42,8 @@ app: build
 	cp bin/batt bin/batt.app/Contents/MacOS/batt
 	mkdir -p bin/batt.app/Contents/Resources/vi.lproj
 	cp pkg/gui/vi.lproj/Localizable.strings bin/batt.app/Contents/Resources/vi.lproj/Localizable.strings
+	mkdir -p bin/batt.app/Contents/Resources/zh-CN.lproj
+	cp pkg/gui/zh-CN.lproj/Localizable.strings bin/batt.app/Contents/Resources/zh-CN.lproj/Localizable.strings
 
 dmg: app
 	cd bin && create-dmg --volname batt --app-drop-link 360 130 --icon batt 130 130 --format ULMO "batt-$(VERSION).dmg" batt.app
