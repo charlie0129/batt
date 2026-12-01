@@ -18,6 +18,7 @@
         <array>
             <string>en</string>
             <string>vi</string>
+            <string>zh-CN</string>
         </array>
         <key>LSMinimumSystemVersion</key>
         <string>13.0</string>

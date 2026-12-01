@@ -1,0 +1,161 @@
+/* Chinese (Simplified) localization for batt menubar GUI */
+
+/* Menu items (native_menu.m) */
+"Power Flow" = "电量流向";
+"System" = "系统";
+"Adapter" = "电源适配器";
+"Battery" = "电池";
+"Upgrade Daemon..." = "升级守护进程…";
+"Install Daemon..." = "安装守护进程…";
+"Loading..." = "加载中…";
+"Quick Limits" = "快捷上限";
+"Set %ld%% Limit" = "设为 %ld%% 上限";
+"One-Time Charge" = "一次性充电";
+"Charge to Limit Now" = "立即充至上限制";
+"Charge to Full Once" = "充满一次";
+"Cancel One-Time Charge" = "取消一次性充电";
+"Advanced" = "高级";
+"Control MagSafe LED" = "控制 MagSafe 指示灯";
+"Enable" = "开启";
+"Disable" = "关闭";
+"Always-off" = "始终关闭";
+"Prevent Idle Sleep when Charging" = "充电时防止闲置休眠";
+"Disable Charging before Sleep" = "休眠前停止充电";
+"Prevent System Sleep when Charging (Experimental)" = "充电时阻止系统休眠（实验性）";
+"Prevent Sleep when Adapter is Disabled" = "关闭适配器时阻止休眠";
+"No-drain Above Native Limit (Experimental)" = "高于原生上限时不放电（实验性）";
+"Force Discharge..." = "强制放电…";
+"Stop Force Discharge" = "停止强制放电";
+"Indefinitely" = "无限期";
+"1 Hour" = "1 小时";
+"2 Hours" = "2 小时";
+"4 Hours" = "4 小时";
+"8 Hours" = "8 小时";
+"Auto Calibration (Experimental)..." = "自动校准（实验性）…";
+"Status: Idle" = "状态：空闲";
+"Start" = "开始";
+"Pause" = "暂停";
+"Resume" = "继续";
+"Cancel" = "取消";
+"Version:" = "版本：";
+"Uninstall Daemon..." = "卸载守护进程…";
+"Disable Charge Limit" = "关闭充电上限";
+"12 Hours" = "12 小时";
+"24 Hours" = "24 小时";
+"2 Days" = "2 天";
+"3 Days" = "3 天";
+"7 Days" = "7 天";
+"Quit Menubar App" = "退出菜单栏应用";
+
+/* Status icon accessibility descriptions (native_menu.m) */
+"batt icon" = "batt 图标";
+"batt daemon not installed" = "batt 守护进程未安装";
+"Your machine cannot run batt" = "本机无法运行 batt";
+"batt needs upgrade" = "batt 需要升级";
+
+/* Dynamic status strings (controller.go) */
+"Current Limit: %d%%" = "当前上限：%d%%";
+"Not Charging" = "未充电";
+"Charging" = "充电中";
+"Discharging" = "放电中";
+"Full" = "已充满";
+"Will Charge Soon" = "即将充电";
+"State: %s" = "状态：%s";
+"State: Error" = "状态：错误";
+"Battery full; waiting for macOS" = "电池已满，等待 macOS 响应";
+"Limit paused by macOS" = "上限被 macOS 暂停";
+"Waiting for macOS to apply limit" = "等待 macOS 应用上限";
+"Auto Calibration (Experimental) Paused..." = "自动校准（实验性）已暂停…";
+"Auto Calibration (Experimental) In Progress..." = "自动校准（实验性）进行中…";
+"Status: Discharging (%d%% → %d%%)" = "状态：放电中（%d%% → %d%%）";
+"Status: Charging (%d%% → 100%%)" = "状态：充电中（%d%% → 100%%）";
+"Status: Holding (%02d:%02d:%02d left)" = "状态：保持中（剩余 %02d:%02d:%02d）";
+"Status: Discharging to previous limit..." = "状态：正在放电至先前上限…";
+"Status: Restoring settings..." = "状态：正在恢复设置…";
+"Status: Error -" = "状态：错误 -";
+"Status: Error" = "状态：错误";
+
+/* Native limit notice tooltips (pkg/powerinfo/types.go) */
+"Battery full; charge limit paused until macOS clears the override." = "电池已满；充电上限已暂停，直到 macOS 清除覆盖设置为止。";
+"macOS has not applied the limit yet and will do so once the battery level changes or charging stops, usually within a few minutes." = "macOS 尚未应用上限，将在电量变化或停止充电后应用，通常几分钟内生效。";
+
+/* Alert titles, one-time charge, countdowns (actions.go) */
+"Failed to start charging to the limit" = "开始充至上限失败";
+"Failed to start charging to 100%" = "开始充至 100% 失败";
+"Failed to cancel the one-time charge" = "取消一次性充电失败";
+"Failed to get executable path" = "获取可执行文件路径失败";
+"Installation failed" = "安装失败";
+"Failed to start app at boot" = "设置开机启动失败";
+"Failed to set limit" = "设置上限失败";
+"Charge to %d%% Now" = "立即充至 %d%%";
+"Charging to %d%%…" = "正在充至 %d%%…";
+"Charging to %d%%, now %d%%" = "正在充至 %d%%，当前 %d%%";
+"Failed to set MagSafe LED control" = "设置 MagSafe 指示灯控制失败";
+"Failed to set prevent idle sleep" = "设置防止闲置休眠失败";
+"Failed to set disable charging before sleep" = "设置休眠前停止充电失败";
+"Failed to set prevent system sleep" = "设置阻止系统休眠失败";
+"Failed to set prevent sleep on adapter disable" = "设置关闭适配器时阻止休眠失败";
+"Failed to set no-drain" = "设置不放电模式失败";
+"No-drain" = "不放电";
+"Failed to set force discharge" = "开启强制放电失败";
+"Failed to stop force discharge" = "停止强制放电失败";
+"Failed to start calibration" = "开始校准失败";
+"Status: In Progress" = "状态：进行中";
+"Failed to pause calibration" = "暂停校准失败";
+"Failed to resume calibration" = "继续校准失败";
+"Failed to cancel calibration" = "取消校准失败";
+"Failed to uninstall daemon" = "卸载守护进程失败";
+"Failed to unregister login item" = "移除登录项失败";
+"Failed to disable charge limit" = "关闭充电上限失败";
+"Restoring power adapter…" = "正在恢复电源适配器…";
+"Restores power adapter in %s" = "将在 %s 后恢复电源适配器";
+"Restoring %d%% limit…" = "正在恢复 %d%% 上限…";
+"Restores to %d%% in %s" = "将在 %s 后恢复至 %d%%";
+"%dd" = "%d 天";
+"%dh" = "%d 小时";
+"%dm" = "%d 分钟";
+
+/* Notification titles (events.go) */
+"Calibration" = "电池校准";
+
+/* Short tooltips (strings.go) */
+"macOS may charge to 100% for battery maintenance." = "macOS 可能为维护电池而充至 100%。";
+"Disable the battery charge limit and let your Mac charge to 100%, either indefinitely or for a selected duration. After a temporary disable, batt automatically restores your current limit." = "关闭电池充电上限，让 Mac 充至 100%，可无限期或指定时长。临时关闭结束后，batt 会自动恢复你当前的上限。";
+"A temporary charge-limit disable is in progress. To cancel the schedule, set a charge limit." = "充电上限正被临时关闭。要取消该计划，请设置一个充电上限。";
+"Cut power from the wall and run from the battery, either indefinitely or for a selected duration. After a temporary force discharge, batt automatically restores the power adapter." = "切断电源适配器供电，改用电池供电，可无限期或指定时长。临时强制放电结束后，batt 会自动恢复适配器供电。";
+"A temporary force discharge is in progress. To cancel the schedule and restore wall power, choose \"Stop Force Discharge\"." = "强制放电正在临时进行中。要取消计划并恢复外部供电，请选择\"停止强制放电\"。";
+"Quit the batt menubar app, but keep the batt daemon running.\n\nSince the batt daemon is still running, batt can continue to control charging. This is useful if you don't want the menubar icon to show up, but still want to use batt. When the client is not running, you can change batt settings using the command line interface (batt). To prevent the menubar app from starting at login, you can remove it in System Settings -> General -> Login Items & Extensions -> remove batt.app from the list (do NOT remove the batt daemon).\n\nIf you want batt to stop controlling charging, you can use the \"Disable Charge Limit\" command. To uninstall, you can use the \"Uninstall Daemon\" command in the Advanced menu." = "退出 batt 菜单栏应用，但保持 batt 守护进程运行。\n\n由于守护进程仍在运行，batt 可继续控制充电。适用于不想显示菜单栏图标、但仍想使用 batt 的场景。客户端未运行时，可通过命令行 (batt) 修改设置。要阻止菜单栏应用开机自启，可在\"系统设置 → 通用 → 登录项与扩展\"中移除 batt.app（请勿移除 batt 守护进程）。\n\n如需 batt 停止控制充电，可使用\"关闭充电上限\"命令。如需卸载，可在\"高级\"菜单中使用\"卸载守护进程\"命令。";
+"Quit the batt menubar app." = "退出 batt 菜单栏应用。";
+
+/* Long tooltips (native_tooltips.m) */
+"Power flow data is updated every 60 seconds." = "电量流向数据每 60 秒更新一次。";
+"Your batt daemon is not compatible with this client version and needs to be upgraded. This is usually caused by a new client version that requires a new daemon version. You can upgrade the batt daemon by running this command." = "你的 batt 守护进程与当前客户端版本不兼容，需要升级。通常是新客户端版本要求新版守护进程所致。可运行以下命令升级 batt 守护进程。";
+"Install the batt daemon. batt daemon is a component that controls charging. You must enter your password to install it because controlling charging is a privileged action." = "安装 batt 守护进程。它是负责控制充电的组件。由于控制充电属于特权操作，安装时需要输入密码。";
+"Charge the battery once without changing your charge limit.\n\n\"Charge to <limit>% Now\" starts charging right away, even when the charge sits between the lower and the upper limit, and stops at the limit.\n\n\"Charge to Full Once\" charges to 100% and then restores your limit automatically.\n\nA one-time charge survives a restart. Cancel it here, or set a charge limit to cancel it." = "一次性充电，不改变你的充电上限。\n\n\"立即充至 <上限>%\" 会立刻开始充电，即使当前电量处于上下限之间，并在达到上限时停止。\n\n\"充满一次\" 会充至 100%，然后自动恢复你的上限。\n\n一次性充电在重启后仍然有效。可在此取消，或设置一个充电上限来取消它。";
+"Let batt control MagSafe LED to reflect the charging state of your MacBook (or force it off).\n\nNote that you must have a MagSafe LED on your MacBook to use this feature." = "让 batt 控制 MagSafe 指示灯以反映 MacBook 的充电状态（或强制关闭）。\n\n注意：MacBook 需配有 MagSafe 指示灯才能使用此功能。";
+"Enable MagSafe LED control. The LED will reflect charging status:\n\n- Green: Charging is stopped.\n- Orange: Charging is in progress.\n- Off: Forced off, or temporarily after wake with active charging control." = "开启 MagSafe 指示灯控制。指示灯将反映充电状态：\n\n- 绿色：已停止充电。\n- 橙色：正在充电。\n- 熄灭：被强制关闭，或唤醒后充电控制生效期间暂时熄灭。";
+"Disable MagSafe LED control. The LED will stay in its default state (mostly orange)." = "关闭 MagSafe 指示灯控制。指示灯将保持默认状态（通常为橙色）。";
+"Force the MagSafe LED to stay off regardless of charging state." = "强制 MagSafe 指示灯始终熄灭，无论充电状态如何。";
+"Set whether to prevent idle sleep during a charging session.\n\nDue to macOS limitations, batt will be paused when your computer goes to sleep. As a result, when you are in a charging session and your computer goes to sleep, there is no way for batt to stop charging (since batt is paused by macOS) and the battery will charge to 100%. This option, together with \"Disable Charging before Sleep\", will prevent this from happening.\n\nThis option tells macOS NOT to go to sleep when the computer is in a charging session, so batt can continue to work until charging is finished. Note that it will only prevent **idle** sleep, when 1) charging is active 2) battery charge limit is enabled. So your computer can go to sleep as soon as a charging session is completed.\n\nHowever, this option does not prevent manual sleep (limitation of macOS). For example, if you manually put your computer to sleep (by choosing the Sleep option in the top-left Apple menu) or close the lid, batt will still be paused and the issue mentioned above will still happen. This is where \"Disable Charging before Sleep\" comes in." = "设置充电期间是否阻止闲置休眠。\n\n受 macOS 限制，电脑休眠时 batt 会被暂停。因此，若在充电过程中电脑进入休眠，batt 将无法停止充电（因被 macOS 暂停），电池会充至 100%。此选项配合\"休眠前停止充电\"可避免该问题。\n\n此选项告知 macOS 在充电期间不要休眠，使 batt 能持续工作直到充电完成。注意它仅在 1) 正在充电 2) 已启用充电上限 时阻止**闲置**休眠。因此充电完成后电脑即可正常休眠。\n\n但此选项无法阻止手动休眠（macOS 限制）。例如手动让电脑休眠（通过左上角苹果菜单的\"睡眠\"选项）或合上盖子，batt 仍会被暂停，上述问题仍会发生。此时需要\"休眠前停止充电\"来兜底。";
+"Set whether to disable charging before sleep if charge limit is enabled.\n\nAs described in \"Prevent Idle Sleep when Charging\", batt will be paused by macOS when your computer goes to sleep, and there is no way for batt to continue controlling battery charging. This option will disable charging just before sleep, so your computer will not overcharge during sleep, even if the battery charge is below the limit." = "设置启用充电上限时，是否在休眠前停止充电。\n\n如\"充电时防止闲置休眠\"所述，电脑休眠时 batt 会被 macOS 暂停，无法继续控制充电。此选项会在休眠前立即停止充电，避免休眠期间过度充电，即使当时电量仍低于上限。";
+"Set whether to prevent system sleep during a charging session (experimental).\n\nThis option tells macOS to create power assertion, which prevents sleep, when all conditions are met:\n\n1) charging is active\n2) battery charge limit is enabled\n3) computer is connected to charger.\nSo your computer can go to sleep as soon as a charging session is completed / charger disconnected.\n\nDoes similar thing to prevent-idle-sleep, but works for manual sleep too.\n\nNote: please disable disable-charging-pre-sleep and prevent-idle-sleep, while this feature is in use" = "设置充电期间是否阻止系统休眠（实验性）。\n\n此选项让 macOS 在满足以下全部条件时创建电源断言以阻止休眠：\n\n1) 正在充电\n2) 已启用充电上限\n3) 电脑已连接充电器。\n因此充电完成 / 断开充电器后，电脑即可正常休眠。\n\n作用类似\"防止闲置休眠\"，但对手动休眠同样有效。\n\n注意：使用此功能时，请关闭\"休眠前停止充电\"和\"充电时防止闲置休眠\"。";
+"Set whether to keep Clamshell mode alive while adapter input is disabled by temporarily disabling system sleep.\n\nThis prevents all sleep—not just idle sleep—while adapter input is disabled, allowing Force Discharge and Auto Calibration to continue with the lid closed. When adapter input returns, batt automatically restores the prior sleep setting.\n\nWARNING: Your Mac may remain awake with the lid closed, overheat in a bag, or drain its battery to 0% if unplugged and left unattended." = "设置关闭适配器供电时，是否通过临时禁用系统休眠来保持合盖模式（Clamshell）运行。\n\n这会在适配器供电关闭期间阻止一切休眠（不仅是闲置休眠），让强制放电和自动校准可在合盖状态下继续。适配器供电恢复后，batt 会自动恢复原有的休眠设置。\n\n警告：Mac 可能在合盖状态下保持唤醒，在包内过热，或拔掉电源无人看管时耗尽电量至 0%。";
+"Experimental macOS 27 native-mode option. Hold wall power above the limit instead of draining the battery.\n\nChanging this policy restarts powerd. batt waits for other applications' sleep assertions to end first and uses the regular native limit meanwhile." = "macOS 27 原生模式下的实验性选项。电量高于上限时保持外部供电，而非使用电池放电。\n\n更改此策略会重启 powerd。batt 会先等待其他应用的休眠断言结束，期间使用常规原生上限。";
+"Cut power from the wall and run from the battery, either indefinitely or for a selected duration. After a temporary force discharge, batt automatically restores the power adapter.\n\nNOTE: if you are using Clamshell mode (using a Mac laptop with an external monitor and the lid closed), *cutting power will cause your Mac to go to sleep* unless \"Prevent Sleep when Adapter is Disabled\" is enabled. This is a limitation of macOS. There are ways to prevent this, but it is not recommended for most users." = "切断外部供电改用电池供电，可无限期或指定时长。临时强制放电结束后，batt 会自动恢复适配器供电。\n\n注意：如果使用合盖模式（MacBook 接外接显示器并合上盖子），*切断供电将导致 Mac 休眠*，除非启用\"关闭适配器时阻止休眠\"。这是 macOS 的限制。虽有办法规避，但不推荐大多数用户使用。";
+"Calibration helps you calibrate your battery by automatically discharging and charging it according to best practices.\n\nbatt prevents idle sleep for the entire calibration session. Closing the lid or explicitly choosing Sleep can still force sleep.\n\nIt's recommended to run the calibration process every few months." = "校准功能会按照最佳实践自动充放电，帮助你校准电池。\n\nbatt 会在整个校准过程中阻止闲置休眠。合上盖子或主动选择\"睡眠\"仍可能强制休眠。\n\n建议每隔几个月运行一次校准。";
+"Uninstall the batt daemon. This will remove the batt daemon from your system. You must enter your password to uninstall it.\n\nAfter uninstalling the batt daemon, no charging control will be present on your system and your Mac will charge to 100% as normal. The menubar app will still be present, but all options will be disabled. You can remove the menubar app by moving it to the trash." = "卸载 batt 守护进程。此操作会从系统中移除 batt 守护进程，需要输入密码。\n\n卸载后，系统将不再控制充电，Mac 会正常充至 100%。菜单栏应用仍会保留，但所有选项将被禁用。可通过移到废纸篓删除菜单栏应用。";
+
+/* Confirmation alerts (native_alerts.m) */
+"Continue" = "继续";
+"Warning" = "警告";
+"notes" = "注意事项";
+"calibration" = "校准";
+"Precautions" = "注意事项";
+"1. Keep the lid open unless \"Prevent Sleep when Adapter is Disabled\" is enabled. When using that option with the lid closed, keep your Mac monitored and never place it in a bag.\n2. Force Discharge cuts wall power, making your Mac run on battery power just as if it were unplugged. If the battery charge is exhausted, your Mac will shut down." = "1. 除非启用\"关闭适配器时阻止休眠\"，否则请保持盖子打开。若合盖使用该选项，请留意 Mac 状态，切勿放入包内。\n2. 强制放电会切断外部供电，使 Mac 像拔掉电源一样使用电池供电。若电量耗尽，Mac 将关机。";
+"\n3. An indefinite force discharge will continue until you stop it. Prefer a timed duration unless you specifically need indefinite discharge." = "\n3. 无限期强制放电将持续到你手动停止。除非确有需要，建议选择限时时长。";
+"Start Auto Calibration?" = "开始自动校准？";
+"This will:\n1. Discharge to 15% by default.\n2. Charge to 100%.\n3. Hold at full charge (for 2 hours by default).\n4. Discharge back to previous charge limit.\n\nNOTES:\n• batt will prevent idle sleep until calibration finishes, is cancelled, or fails.\n• You can pause or cancel anytime from the menu.\n• Highly recommend keeping your Mac connected to power throughout the process to prevent the battery level from dropping below the threshold without timely charging.\n• Closing the lid or explicitly choosing Sleep can still force sleep unless \"Prevent Sleep when Adapter is Disabled\" is enabled. When using that option with the lid closed, keep your Mac monitored and never place it in a bag." = "此操作将：\n1. 默认放电至 15%。\n2. 充至 100%。\n3. 保持满电（默认 2 小时）。\n4. 放电回先前的充电上限。\n\n注意：\n• batt 会阻止闲置休眠，直到校准完成、取消或失败。\n• 可随时从菜单暂停或取消。\n• 强烈建议全程保持 Mac 连接电源，避免电量低于阈值而无法及时充电。\n• 除非启用\"关闭适配器时阻止休眠\"，合盖或主动选择\"睡眠\"仍可能强制休眠。合盖使用该选项时，请留意 Mac 状态，切勿放入包内。";
+"Prevent Sleep when Adapter is Disabled?" = "启用\"关闭适配器时阻止休眠\"？";
+"This enables macOS’s global no-sleep setting while adapter input is disabled. Your Mac may remain awake with the lid closed, overheat in a bag, or drain its battery. Use this only when the Mac is monitored. Continue?" = "这会在适配器供电关闭期间启用 macOS 的全局禁止休眠设置。Mac 可能在合盖状态下保持唤醒、在包内过热或耗尽电量。仅在有人看管时使用。是否继续？";
+"Enable No-drain?" = "启用\"不放电\"？";
+"batt must restart powerd when this policy changes. batt waits until other applications stop preventing sleep before restarting, but a restart can still interrupt power-related activity. The regular native limit is used until the policy can be applied. Continue?" = "更改此策略时 batt 必须重启 powerd。batt 会等其它应用停止阻止休眠后再重启，但重启仍可能中断电源相关活动。在策略生效前将使用常规原生上限。是否继续？";
