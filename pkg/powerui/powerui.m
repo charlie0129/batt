@@ -226,9 +226,13 @@ int batt_powerui_get_preferences(int *limit, int *enabled, char **err) {
             kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
         id target = (id)CFPreferencesCopyValue(CFSTR("mclLimitValue"), kNativeDomain,
             kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
+        // MCLFeatureState 2 is written by macOS 27 while a one-time full
+        // charge overrides the limit. It registers no target we can enforce,
+        // so report "no active limit" instead of failing the read; the daemon
+        // then rewrites the configured target and the limit takes effect again.
         BOOL validFeature = feature == nil ||
             ([feature isKindOfClass:NSNumber.class] &&
-             ([feature isEqual:@0] || [feature isEqual:@1]));
+             ([feature isEqual:@0] || [feature isEqual:@1] || [feature isEqual:@2]));
         BOOL validTarget = target == nil ||
             ([target isKindOfClass:NSNumber.class] && [target doubleValue] == [target intValue] &&
              [target intValue] >= 1 && [target intValue] <= 100);
