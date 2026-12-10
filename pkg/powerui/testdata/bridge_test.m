@@ -131,8 +131,11 @@ int main(void) { @autoreleasepool {
         prefs[@"mclLimitValue"]=invalid;
         assert(batt_powerui_get_preferences(&target,&enabled,&error)==-1); free(error); error=NULL;
     }
+    // macOS 27 writes MCLFeatureState 2 during a one-time full charge; it
+    // overrides the limit and registers no target, so the read must succeed
+    // and report "no active limit" rather than failing the whole daemon.
     prefs[@"mclLimitValue"]=@69; prefs[@"MCLFeatureState"]=@2;
-    assert(batt_powerui_get_preferences(&target,&enabled,&error)==-1); free(error); error=NULL;
+    assert(batt_powerui_get_preferences(&target,&enabled,&error)==0 && !enabled && target==100);
     prefs[@"MCLFeatureState"]=@1; [prefs removeObjectForKey:@"mclLimitValue"];
     assert(batt_powerui_get_preferences(&target,&enabled,&error)==-1); free(error); error=NULL;
     fakeUID=501; int before=writes;
