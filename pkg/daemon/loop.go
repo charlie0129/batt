@@ -325,7 +325,19 @@ func (d *Daemon) cancelCalibrationForPermanentDisable() {
 	d.cancelCalibrationNoRestoreNoError()
 }
 
+// lowBatteryChargeOverride is the charge at or below which batt charges even
+// when maintain loops are being missed. The missed-loop guard exists to avoid
+// overshooting the upper limit during an unannounced sleep, but a Mac that only
+// wakes briefly (Power Nap / maintenance dark wakes) never accumulates enough
+// stable loops, so a nearly empty battery could sit on the charger for hours
+// without charging. Running past the limit once is far less harmful than a
+// battery drained to empty while plugged in.
+const lowBatteryChargeOverride = 20
+
 func (d *Daemon) handleChargingLogic(ignoreMissedLoops, isChargingEnabled, isPluggedIn bool, batteryCharge, lower, upper int) bool {
+	if batteryCharge <= lowBatteryChargeOverride && batteryCharge < lower {
+		ignoreMissedLoops = true
+	}
 	maintainLoopsMissed := !ignoreMissedLoops && d.checkMissedMaintainLoops(false)
 
 	// Fix for #123.
