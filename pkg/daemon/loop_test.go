@@ -125,6 +125,51 @@ func TestMaintainLoopDisablesChargingAfterMissedLoops(t *testing.T) {
 	}
 }
 
+func TestMaintainLoopChargesLowBatteryDespiteMissedLoops(t *testing.T) {
+	// A Mac that only dark-wakes never gets stable maintain loops. A nearly
+	// empty battery must still charge instead of draining on the charger.
+	f := newFixture(t, firmwareLegacy, withCharge(5), withCharging(false))
+	f.mem.SetUpperLimit(80)
+	f.mem.SetLowerLimit(78)
+	f.mem.SetDisableChargingPreSleep(true)
+
+	if !f.d.maintainLoop() {
+		t.Fatal("legacy maintain loop failed")
+	}
+	if !f.smc.chargingEnabled(t) {
+		t.Fatal("charging must be enabled for a nearly empty battery even when maintain loops are missed")
+	}
+}
+
+func TestMaintainLoopKeepsLowBatteryChargingDespiteMissedLoops(t *testing.T) {
+	f := newFixture(t, firmwareLegacy, withCharge(15), withCharging(true))
+	f.mem.SetUpperLimit(80)
+	f.mem.SetLowerLimit(78)
+	f.mem.SetDisableChargingPreSleep(true)
+
+	if !f.d.maintainLoop() {
+		t.Fatal("legacy maintain loop failed")
+	}
+	if !f.smc.chargingEnabled(t) {
+		t.Fatal("missed loops must not cut charging for a nearly empty battery")
+	}
+}
+
+func TestMaintainLoopWaitsAboveLowBatteryOverride(t *testing.T) {
+	// Above the override the existing guard still applies.
+	f := newFixture(t, firmwareLegacy, withCharge(50), withCharging(false))
+	f.mem.SetUpperLimit(80)
+	f.mem.SetLowerLimit(78)
+	f.mem.SetDisableChargingPreSleep(true)
+
+	if !f.d.maintainLoop() {
+		t.Fatal("legacy maintain loop failed")
+	}
+	if f.smc.chargingEnabled(t) {
+		t.Fatal("charging should wait for stable maintain loops above the low-battery override")
+	}
+}
+
 func TestRestoreDisabledLimit(t *testing.T) {
 	now := time.Now()
 	tests := []struct {
