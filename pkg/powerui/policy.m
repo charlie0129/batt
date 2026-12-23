@@ -63,7 +63,7 @@ static NSString *bootSession(char **err) {
 
 static NSDictionary *policyPreferences(char **err) {
     if (!batt_powerui_custom_limits() || geteuid() != 0) {
-        policyError(err, @"no-drain native charging requires the root batt daemon on macOS 27");
+        policyError(err, @"custom native charging requires the root batt daemon on macOS 27");
         return nil;
     }
     if (!CFPreferencesSynchronize(policyDomain, kCFPreferencesAnyUser, kCFPreferencesCurrentHost)) {
@@ -186,7 +186,12 @@ static int reloadPolicies(char **err) {
     return policyError(err, @"powerd has not restarted after the charge-policy reload; batt will retry");
 }
 
-int batt_powerui_get_policy(int *limit, int *enabled, char **err) {
+static BOOL matchesPolicy(BattChargePolicy *policy, BattPolicyFlags flags) {
+    return !policy.terminated && policy.endOfCharge &&
+           policy.drain == flags.drain && policy.noChargeToFull == flags.suppress;
+}
+
+int batt_powerui_get_policy(BattPolicyFlags flags, int *limit, int *enabled, char **err) {
     @autoreleasepool { @try {
         NSDictionary *preferences = policyPreferences(err);
         NSString *boot = preferences ? bootSession(err) : nil;
@@ -195,7 +200,7 @@ int batt_powerui_get_policy(int *limit, int *enabled, char **err) {
         *limit = 100; *enabled = 0;
         for (BattChargePolicy *policy in policies) {
             if ([policy.reason isEqual:policyReason]) {
-                if (*enabled || policy.terminated || policy.drain || policy.noChargeToFull || !policy.endOfCharge) {
+                if (*enabled || !matchesPolicy(policy, flags)) {
                     *limit = 0; *enabled = 1; break;
                 }
                 *limit = (int)policy.limit; *enabled = 1;
@@ -205,7 +210,7 @@ int batt_powerui_get_policy(int *limit, int *enabled, char **err) {
     } @catch (NSException *exception) { return policyError(err, exception.reason); } }
 }
 
-int batt_powerui_set_policy(int limit, char **err) {
+int batt_powerui_set_policy(BattPolicyFlags flags, int limit, char **err) {
     @autoreleasepool { @try {
         if (limit < 10 || limit > 100) return policyError(err, @"native charge ceiling must be 10 through 100");
         NSDictionary *preferences = policyPreferences(err);
@@ -225,22 +230,18 @@ int batt_powerui_set_policy(int limit, char **err) {
             (void)index; (void)stop;
             return [policy.reason isEqual:policyReason];
         }];
-        // Removing an absent policy is a no-op. In particular, daemon startup
-        // and ordinary native maintenance must never restart powerd merely
-        // because no-drain was once configured.
+        // Avoid restarting powerd when the saved policy already matches.
         if (limit >= 100 && ours.count == 0) return 0;
-        // The daemon normally checks this before calling, but keep the bridge
-        // idempotent for cleanup paths and other callers as well.
         if (limit < 100 && ours.count == 1) {
             BattChargePolicy *existing = [policies objectAtIndex:[ours firstIndex]];
-            if (existing.limit == limit && !existing.terminated && !existing.drain && !existing.noChargeToFull && existing.endOfCharge) return 0;
+            if (existing.limit == limit && matchesPolicy(existing, flags)) return 0;
         }
         [policies removeObjectsAtIndexes:ours];
         if (limit < 100) {
             BattChargePolicy *policy = [[[BattChargePolicy alloc] init] autorelease];
             policy.limit = limit; policy.owner = getpid(); policy.reason = policyReason;
             policy.token = [NSUUID UUID]; policy.endOfCharge = YES;
-            policy.drain = NO; policy.noChargeToFull = NO; policy.terminated = NO;
+            policy.drain = flags.drain; policy.noChargeToFull = flags.suppress;
             [policies addObject:policy];
         }
         NSData *data = encodePolicies(policies);
@@ -254,7 +255,7 @@ int batt_powerui_set_policy(int limit, char **err) {
         CFPreferencesSetMultiple((CFDictionaryRef)@{@"bootSessionUUID":boot, @"policies":data}, NULL,
                                  policyDomain, kCFPreferencesAnyUser, kCFPreferencesCurrentHost);
         if (!CFPreferencesSynchronize(policyDomain, kCFPreferencesAnyUser, kCFPreferencesCurrentHost)) {
-            return policyError(err, @"could not save the native no-drain policy; batt will retry");
+            return policyError(err, @"could not save the native charge policy; batt will retry");
         }
         current = policyPreferences(err);
         if (!current) return -1;

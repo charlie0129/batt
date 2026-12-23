@@ -114,6 +114,10 @@ Disable it with `sudo batt no-drain disable`. The GUI exposes the same setting u
 
 The setting applies when you enable it, change the limit, disable it, start or finish `batt charge full`, or restart the daemon. It does not restart `powerd` on routine maintenance passes. macOS may still charge to 100% for battery maintenance; after that override, the no-drain ceiling is restored rather than forcing a drain back down.
 
+### Full-charge suppression (experimental)
+
+On macOS 27 in native mode, `sudo batt full-charge-suppression enable` asks macOS to skip automatic full charges. Use `sudo batt full-charge-suppression disable` to allow them. This works independently of no-drain and can restart `powerd` under the same conditions. Check `batt status` to see whether charging has stopped.
+
 These advanced features are not for most users. Using the default setting for these options should work the best.
 
 ### Auto Calibration (experimental)

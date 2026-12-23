@@ -122,10 +122,14 @@ func (b nativeBridge) WritePreferences(limit int) error {
 	return nil
 }
 
-func (b nativeBridge) Policy() (int, bool, error) {
+func (f PolicyFlags) native() C.BattPolicyFlags {
+	return C.BattPolicyFlags{drain: C.bool(f.Drain), suppress: C.bool(f.SuppressFullCharge)}
+}
+
+func (b nativeBridge) Policy(flags PolicyFlags) (int, bool, error) {
 	var limit, enabled C.int
 	var cerr *C.char
-	if C.batt_powerui_get_policy(&limit, &enabled, &cerr) != 0 { //nolint:gocritic
+	if C.batt_powerui_get_policy(flags.native(), &limit, &enabled, &cerr) != 0 { //nolint:gocritic
 		return 100, false, takeError(cerr)
 	}
 	return int(limit), enabled == 1, nil
@@ -143,9 +147,9 @@ func takePolicyError(code C.int, cerr *C.char) error {
 	}
 }
 
-func (b nativeBridge) SetPolicy(limit int) error {
+func (b nativeBridge) SetPolicy(limit int, flags PolicyFlags) error {
 	var cerr *C.char
-	if code := C.batt_powerui_set_policy(C.int(limit), &cerr); code != 0 { //nolint:gocritic // cgo output parameters
+	if code := C.batt_powerui_set_policy(flags.native(), C.int(limit), &cerr); code != 0 { //nolint:gocritic // cgo output parameters
 		return takePolicyError(code, cerr)
 	}
 	return nil

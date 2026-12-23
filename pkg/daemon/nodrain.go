@@ -10,8 +10,8 @@ import (
 )
 
 var (
-	errNoDrainDeferred = errors.New("no-drain update deferred to avoid interrupting another application's sleep prevention")
-	errNoDrainFallback = errors.New("no-drain is unavailable; using the regular native charge limit")
+	errNoDrainDeferred = errors.New("charging policy update deferred to avoid interrupting another application's sleep prevention")
+	errNoDrainFallback = errors.New("using the regular native charge limit")
 )
 
 func isNoDrainRestartPending(err error) bool {
@@ -41,27 +41,27 @@ const (
 // noDrainStatus is reported separately from Config because an opt-in setting
 // can be saved while a powerd restart is waiting for sleep assertions to end.
 type noDrainStatus struct {
-	Enabled bool         `json:"enabled"`
-	Phase   noDrainPhase `json:"phase"`
-	Message string       `json:"message,omitempty"`
+	SuppressFullCharge bool         `json:"suppressFullCharge,omitempty"`
+	Enabled            bool         `json:"enabled"`
+	Phase              noDrainPhase `json:"phase"`
+	Message            string       `json:"message,omitempty"`
 }
 
 func (d *Daemon) setNoDrainStatus(phase noDrainPhase, message string) {
-	d.noDrainState.Store(&noDrainStatus{Enabled: d.conf.NoDrain(), Phase: phase, Message: message})
+	d.noDrainState.Store(&noDrainStatus{Phase: phase, Message: message})
 }
 
 func (d *Daemon) getNoDrainStatus() noDrainStatus {
+	current := noDrainStatus{Phase: noDrainOff}
 	if state := d.noDrainState.Load(); state != nil {
-		current := *state
-		current.Enabled = d.conf.NoDrain()
-		return current
+		current = *state
 	}
-	return noDrainStatus{Enabled: d.conf.NoDrain(), Phase: noDrainOff}
+	current.Enabled = d.conf.NoDrain()
+	current.SuppressFullCharge = d.conf.SuppressFullCharge()
+	return current
 }
 
-// checkNoDrainRestart is deliberately called immediately before the only
-// operation that restarts powerd. A restart drops assertions belonging to
-// other applications, including caffeinate, and not all owners recreate them.
+// Restarting powerd drops sleep assertions that other apps may never recreate.
 func (d *Daemon) checkNoDrainRestart() error {
 	assertions, err := d.assertions.ForeignSleepAssertions()
 	if err != nil {
@@ -88,8 +88,7 @@ func (d *Daemon) noDrainDeferred(upper int, policyActive bool, err error) (bool,
 		// waiting to change it. In particular, never charge above the old limit.
 		return false, err
 	}
-	// There is no no-drain policy yet, so ordinary native control remains a
-	// safe fallback until powerd can be restarted without dropping assertions.
+	// Keep the native limit until powerd can restart.
 	nativeErr := d.native.SetLimit(upper)
 	if nativeErr != nil && !errors.Is(nativeErr, powerui.ErrRegistrationPending) {
 		return false, nativeErr
@@ -125,15 +124,13 @@ func (d *Daemon) releaseNoDrainLimit() error {
 			return err
 		}
 	}
-	_, enabled, err := d.native.NoDrainLimit()
+	_, enabled, err := d.native.NoDrainLimit(d.policyFlags())
 	if err != nil {
 		d.setNoDrainStatus(noDrainError, err.Error())
 		return err
 	}
 	if !enabled {
-		if !d.conf.NoDrain() {
-			d.setNoDrainStatus(noDrainOff, "")
-		}
+		d.setNoDrainStatus(noDrainOff, "")
 		return nil
 	}
 	if err := d.checkNoDrainRestart(); err != nil {
@@ -151,25 +148,16 @@ func (d *Daemon) releaseNoDrainLimit() error {
 	return nil
 }
 
-// noDrainFailure turns the opt-in off after a policy error and restores the
-// regular native target. Keeping a broken opt-in enabled would retry a
-// private-system write on every maintenance pass. Deferred restarts are not
-// failures and leave the user's preference intact.
+// Stop retrying a failed private policy write on every maintenance pass.
 func (d *Daemon) noDrainFailure(cause error, upper int) (bool, error) {
-	slog.Error("no-drain policy failed; falling back to regular native charging", "error", cause)
+	slog.Error("charging policy failed; falling back to regular native charging", "error", cause)
 	d.conf.SetNoDrain(false)
+	d.conf.SetSuppressFullCharge(false)
 	saveErr := d.conf.Save()
+	if err := d.releaseNoDrainLimit(); err != nil {
+		return false, errors.Join(cause, saveErr, err)
+	}
 	d.setNoDrainStatus(noDrainError, cause.Error())
-
-	_, policyActive, readErr := d.native.NoDrainLimit()
-	if readErr != nil {
-		return false, errors.Join(cause, saveErr, readErr)
-	}
-	if policyActive {
-		if err := d.releaseNoDrainLimit(); err != nil {
-			return false, errors.Join(cause, saveErr, err)
-		}
-	}
 	changed := false
 	var restoreErr error
 	if upper >= 100 {
@@ -181,8 +169,11 @@ func (d *Daemon) noDrainFailure(cause error, upper int) (bool, error) {
 	if restoreErr != nil && !errors.Is(restoreErr, powerui.ErrRegistrationPending) {
 		return changed, errors.Join(cause, saveErr, restoreErr)
 	}
-	d.setNoDrainStatus(noDrainError, cause.Error())
 	return changed, errors.Join(errNoDrainFallback, cause, saveErr, restoreErr)
+}
+
+func (d *Daemon) policyFlags() powerui.PolicyFlags {
+	return powerui.PolicyFlags{Drain: !d.conf.NoDrain(), SuppressFullCharge: d.conf.SuppressFullCharge()}
 }
 
 func (d *Daemon) ensureNoDrainLimit(upper int) (bool, error) {
@@ -191,7 +182,8 @@ func (d *Daemon) ensureNoDrainLimit(upper int) (bool, error) {
 			return false, err
 		}
 	}
-	policyLimit, policyActive, err := d.native.NoDrainLimit()
+	flags := d.policyFlags()
+	policyLimit, policyActive, err := d.native.NoDrainLimit(flags)
 	if err != nil {
 		return d.noDrainFailure(err, upper)
 	}
@@ -216,20 +208,20 @@ func (d *Daemon) ensureNoDrainLimit(upper int) (bool, error) {
 				return false, err
 			}
 		}
-		d.setNoDrainStatus(noDrainActive, "powerd holds the ceiling without draining above the limit")
+		d.setNoDrainStatus(noDrainActive, "powerd holds the charge limit")
 		return false, nil
 	}
 
 	if err := d.checkNoDrainRestart(); err != nil {
 		return d.noDrainDeferred(upper, policyActive, err)
 	}
-	if err := d.native.SetNoDrainLimit(upper); err != nil {
+	if err := d.native.SetNoDrainLimit(upper, flags); err != nil {
 		if isNoDrainRestartPending(err) {
 			return false, d.markNoDrainReloadPending(err)
 		}
 		return d.noDrainFailure(err, upper)
 	}
-	d.setNoDrainStatus(noDrainActive, "powerd holds the ceiling without draining above the limit")
+	d.setNoDrainStatus(noDrainActive, "powerd holds the charge limit")
 	return true, nil
 }
 
@@ -246,9 +238,9 @@ func (d *Daemon) noDrainMaintenanceResult(err error, upper int, previous noDrain
 	current := d.getNoDrainStatus()
 	if current.Phase != previous.Phase || current.Message != previous.Message {
 		if isNoDrainDeferred(err) {
-			slog.Info("no-drain update is waiting for powerd", "limit", upper, "reason", current.Message)
+			slog.Info("charging policy update is waiting for powerd", "limit", upper, "reason", current.Message)
 		} else {
-			slog.Warn("using regular native charging because no-drain is unavailable", "reason", current.Message)
+			slog.Warn("restoring native charging", "reason", current.Message)
 		}
 	}
 	return true, true

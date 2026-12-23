@@ -59,7 +59,7 @@ func (d *Daemon) ensureNativeChargeLimit(upper int) (bool, error) {
 		slog.Debug("charge limit is not offered by macOS, using the next supported limit", "configured", upper, "limit", snapped)
 		upper = snapped
 	}
-	if caps.NativeExactTargets && d.conf.NoDrain() {
+	if caps.NativeExactTargets && (d.conf.NoDrain() || d.conf.SuppressFullCharge()) {
 		return d.ensureNoDrainLimit(upper)
 	}
 	var policyErr error

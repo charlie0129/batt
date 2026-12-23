@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
@@ -158,12 +159,13 @@ func TestNoDrainDeferredFallbackRetainsRegistrationPending(t *testing.T) {
 
 func TestNoDrainPolicyFailureRestoresRegularNativeLimit(t *testing.T) {
 	f := newExactNativeFixture(t)
+	f.put("/full-charge-suppression", "true")
 	f.native.noDrainSetErr = errors.New("unrecognized policy archive")
 	r := f.put("/no-drain", "true")
 	if r.Code != http.StatusCreated || !strings.Contains(r.Body.String(), "turned off") {
 		t.Fatalf("fallback response = %d %s", r.Code, r.Body.String())
 	}
-	if f.file.NoDrain() || !f.native.enabled || f.native.limit != 80 || f.native.noDrainEnabled {
+	if f.file.NoDrain() || f.file.SuppressFullCharge() || !f.native.enabled || f.native.limit != 80 || f.native.noDrainEnabled {
 		t.Fatalf("fallback did not restore regular native control: config=%t native=%+v", f.file.NoDrain(), f.native)
 	}
 	if got := f.d.getNoDrainStatus(); got.Phase != noDrainError {
@@ -223,5 +225,55 @@ func TestNoDrainCapabilitiesRemainNativeOnly(t *testing.T) {
 	f := newExactNativeFixture(t)
 	if got := f.caps(); got.ChargeControlMode != compatibility.ChargeControlNative || !got.NativeExactTargets {
 		t.Fatalf("unexpected capabilities: %+v", got)
+	}
+}
+
+func TestSuppressionWaitsForPolicyReload(t *testing.T) {
+	f := newExactNativeFixture(t)
+	f.battery.override = true
+	f.asserts.foreign = noDrainCaffeinate()
+	f.put("/full-charge-suppression", "true")
+	for _, active := range []bool{false, true} {
+		var info struct{ FullChargeSuppression bool }
+		if err := json.Unmarshal(f.mustServe(http.MethodGet, "/battery-info", "", http.StatusOK).Body.Bytes(), &info); err != nil {
+			t.Fatal(err)
+		}
+		if !f.file.SuppressFullCharge() || info.FullChargeSuppression != active {
+			t.Fatalf("saved suppression should be enabled, active=%t, want %t", info.FullChargeSuppression, active)
+		}
+		f.asserts.foreign = nil
+		f.d.maintainLoopForced()
+	}
+}
+
+func TestIndependentChargingOptions(t *testing.T) {
+	f := newExactNativeFixture(t)
+	const suppression = "/full-charge-suppression"
+	const hold = "/no-drain"
+	for _, step := range []struct {
+		path, value       string
+		noDrain, suppress bool
+	}{
+		{suppression, "true", false, true},
+		{hold, "true", true, true},
+		{suppression, "false", true, false},
+		{suppression, "true", true, true},
+		{hold, "false", false, true},
+		{suppression, "false", false, false},
+	} {
+		r := f.put(step.path, step.value)
+		if r.Code != http.StatusCreated || f.file.NoDrain() != step.noDrain || f.file.SuppressFullCharge() != step.suppress {
+			t.Fatalf("%+v: %s", step, r.Body.String())
+		}
+		if !step.noDrain && !step.suppress {
+			if f.native.noDrainEnabled || !f.native.enabled {
+				t.Fatal("regular native limit not restored")
+			}
+			continue
+		}
+		want := powerui.PolicyFlags{Drain: !step.noDrain, SuppressFullCharge: step.suppress}
+		if !f.native.noDrainEnabled || f.native.enabled || f.native.policyFlags != want {
+			t.Fatalf("%+v: native %+v", step, f.native)
+		}
 	}
 }

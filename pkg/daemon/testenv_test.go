@@ -624,6 +624,7 @@ type fakeNativeLimit struct {
 	deferRegistration bool
 	pending           int
 	noDrainLimit      int
+	policyFlags       powerui.PolicyFlags
 	noDrainEnabled    bool
 	noDrainSets       []int
 	noDrainDisables   int
@@ -689,7 +690,7 @@ func (f *fakeNativeLimit) Disable() error {
 	return nil
 }
 
-func (f *fakeNativeLimit) NoDrainLimit() (int, bool, error) {
+func (f *fakeNativeLimit) NoDrainLimit(flags powerui.PolicyFlags) (int, bool, error) {
 	if f.noDrainErr != nil {
 		return 100, false, f.noDrainErr
 	}
@@ -699,16 +700,20 @@ func (f *fakeNativeLimit) NoDrainLimit() (int, bool, error) {
 	if !f.noDrainEnabled {
 		return 100, false, nil
 	}
+	if f.policyFlags != flags {
+		return 0, true, nil
+	}
 	return f.noDrainLimit, true, nil
 }
 
-func (f *fakeNativeLimit) SetNoDrainLimit(limit int) error {
+func (f *fakeNativeLimit) SetNoDrainLimit(limit int, flags powerui.PolicyFlags) error {
 	if f.noDrainErr != nil {
 		return f.noDrainErr
 	}
 	if f.noDrainSetErr != nil {
 		return f.noDrainSetErr
 	}
+	f.policyFlags = flags
 	f.noDrainSets = append(f.noDrainSets, limit)
 	// The real controller disables PowerUIAgent before saving powerd's policy.
 	_ = f.Disable()
@@ -759,6 +764,7 @@ type memConfigState struct {
 	allowNonRootAccess           bool
 	adapterMode                  bool
 	noDrain                      bool
+	suppressFullCharge           bool
 	magSafe                      config.ControlMagSafeMode
 	calibrationThreshold         int
 	calibrationHoldMinutes       int
@@ -858,6 +864,12 @@ func (m *memConfig) NoDrain() bool {
 	return m.noDrain
 }
 
+func (m *memConfig) SuppressFullCharge() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.suppressFullCharge
+}
+
 func (m *memConfig) ControlMagSafeLED() config.ControlMagSafeMode {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -925,6 +937,10 @@ func (m *memConfig) SetAllowNonRootAccess(b bool) {
 }
 func (m *memConfig) SetAdapterMode(b bool) { m.set(func(s *memConfigState) { s.adapterMode = b }) }
 func (m *memConfig) SetNoDrain(b bool)     { m.set(func(s *memConfigState) { s.noDrain = b }) }
+
+func (m *memConfig) SetSuppressFullCharge(b bool) {
+	m.set(func(s *memConfigState) { s.suppressFullCharge = b })
+}
 func (m *memConfig) SetControlMagSafeLED(mode config.ControlMagSafeMode) {
 	m.set(func(s *memConfigState) { s.magSafe = mode })
 }

@@ -110,73 +110,85 @@ static void checkMutableArchive(void) {
 }
 int main(void) { @autoreleasepool {
     char *error=NULL; int limit=0,enabled=0;
+    const BattPolicyFlags hold = {0}, both = {.suppress=true}, suppress = {.drain=true, .suppress=true};
     BattChargePolicy *foreign=makePolicy(@"otherOSPolicy",90,YES,YES);
     NSUUID *foreignToken=[[foreign.token copy] autorelease];
     reset(@[foreign]);
-    assert(batt_powerui_get_policy(&limit,&enabled,&error) == 0 && !enabled && limit == 100);
+    assert(batt_powerui_get_policy(hold,&limit,&enabled,&error) == 0 && !enabled && limit == 100);
     for (NSNumber *value in @[@10, @55, @99]) {
         int target=value.intValue;
-        assert(batt_powerui_set_policy(target,&error) == 0);
+        assert(batt_powerui_set_policy(hold,target,&error) == 0);
         checkMutableArchive();
         NSArray *policies=readPolicies(); assert(policies.count == 2);
         BattChargePolicy *other=policies[0], *ours=policies[1];
         assert([other.reason isEqual:@"otherOSPolicy"] && other.limit == 90 && other.drain && other.noChargeToFull && [other.token isEqual:foreignToken]);
         assert([ours.reason isEqual:@"battChargeLimit"] && ours.limit == target && !ours.drain && !ours.noChargeToFull && ours.endOfCharge && !ours.terminated);
-        assert(batt_powerui_get_policy(&limit,&enabled,&error) == 0 && enabled && limit == target);
+        assert(batt_powerui_get_policy(hold,&limit,&enabled,&error) == 0 && enabled && limit == target);
     }
     assert(writes == 3 && reloads == 3 && !manualEnabled);
-    assert(batt_powerui_set_policy(100,&error) == 0 && readPolicies().count == 1);
-    assert(batt_powerui_get_policy(&limit,&enabled,&error) == 0 && !enabled && limit == 100);
+    assert(batt_powerui_set_policy(both,99,&error) == 0);
+    assert(((BattChargePolicy *)readPolicies()[1]).noChargeToFull);
+    assert(batt_powerui_get_policy(both,&limit,&enabled,&error) == 0 && enabled && limit == 99);
+    assert(batt_powerui_set_policy(both,99,&error) == 0 && writes == 4);
+    assert(batt_powerui_set_policy(hold,99,&error) == 0 && writes == 5);
+    assert(batt_powerui_set_policy(suppress,99,&error) == 0);
+    BattChargePolicy *draining = readPolicies()[1];
+    assert(draining.drain && draining.noChargeToFull && draining.limit == 99);
+    assert(batt_powerui_get_policy(suppress,&limit,&enabled,&error) == 0 && enabled && limit == 99);
+    assert(batt_powerui_get_policy(both,&limit,&enabled,&error) == 0 && enabled && limit == 0);
+    assert(batt_powerui_set_policy(suppress,99,&error) == 0 && writes == 6);
+    assert(batt_powerui_set_policy(hold,100,&error) == 0 && readPolicies().count == 1);
+    assert(batt_powerui_get_policy(hold,&limit,&enabled,&error) == 0 && !enabled && limit == 100);
     // Releasing batt never removes another controller's ordinary Apple limit.
     reset(@[makePolicy(@"battChargeLimit",55,NO,NO),makePolicy(@"manualChargeLimit",80,YES,NO)]);
     manualEnabled=YES;
-    assert(batt_powerui_set_policy(100,&error) == 0 && readPolicies().count == 1 && manualEnabled);
+    assert(batt_powerui_set_policy(hold,100,&error) == 0 && readPolicies().count == 1 && manualEnabled);
     assert([((BattChargePolicy *)readPolicies()[0]).reason isEqual:@"manualChargeLimit"]);
     // An interleaved Apple update must survive and prevent a stale reload.
     for (int stage=3;stage<=4;stage++) {
         reset(@[]);
         NSData *changed=encodePolicies([NSMutableArray arrayWithObject:foreign]);
         concurrentPreferences=@{@"policies":changed}; changeAtCopy=stage;
-        assert(batt_powerui_set_policy(55,&error) == -1 && error != NULL);
+        assert(batt_powerui_set_policy(hold,55,&error) == -1 && error != NULL);
         assert([store[@"policies"] isEqual:changed] && reloads == 0);
         assert(writes == (stage == 3 ? 0 : 1));
         free(error);error=NULL;
         // The normal next pass reads the new snapshot and preserves it.
         changeAtCopy=0;
-        assert(batt_powerui_set_policy(55,&error) == 0 && readPolicies().count == 2);
+        assert(batt_powerui_set_policy(hold,55,&error) == 0 && readPolicies().count == 2);
     }
     for (int invalid=0;invalid<=101;invalid+=101) {
-        int before=writes; assert(batt_powerui_set_policy(invalid,&error) == -1 && writes == before); free(error);error=NULL;
+        int before=writes; assert(batt_powerui_set_policy(hold,invalid,&error) == -1 && writes == before); free(error);error=NULL;
     }
     // Duplicates, bad flags, and terminated policies cannot confirm a ceiling.
     for (int mode=0;mode<4;mode++) {
         BattChargePolicy *p=makePolicy(@"battChargeLimit",55,mode == 0,mode == 1);
         p.terminated=mode == 2;
         reset(mode == 3 ? @[p,p] : @[p]);
-        assert(batt_powerui_get_policy(&limit,&enabled,&error) == 0 && enabled && limit == 0);
-        assert(batt_powerui_set_policy(55,&error) == 0 && readPolicies().count == 1 && !((BattChargePolicy *)readPolicies()[0]).terminated);
+        assert(batt_powerui_get_policy(hold,&limit,&enabled,&error) == 0 && enabled && limit == 0);
+        assert(batt_powerui_set_policy(hold,55,&error) == 0 && readPolicies().count == 1 && !((BattChargePolicy *)readPolicies()[0]).terminated);
     }
     // Never replay an earlier boot's low hold or foreign policies.
     reset(@[makePolicy(@"battChargeLimit",8,NO,NO)]);store[@"bootSessionUUID"]=@"old-boot";
-    assert(batt_powerui_get_policy(&limit,&enabled,&error) == 0 && !enabled);
-    assert(batt_powerui_set_policy(55,&error) == 0 && readPolicies().count == 1);
+    assert(batt_powerui_get_policy(hold,&limit,&enabled,&error) == 0 && !enabled);
+    assert(batt_powerui_set_policy(hold,55,&error) == 0 && readPolicies().count == 1);
     // Reject a schema we cannot preserve before any system mutation.
     reset(@[foreign]);
     NSMutableDictionary *archive=[NSPropertyListSerialization propertyListWithData:store[@"policies"] options:NSPropertyListMutableContainers format:NULL error:NULL];
     for(id object in archive[@"$objects"]) if([object isKindOfClass:NSMutableDictionary.class] && object[@"soclimit"]) object[@"futureField"]=@1;
     store[@"policies"]=[NSPropertyListSerialization dataWithPropertyList:archive format:NSPropertyListBinaryFormat_v1_0 options:0 error:NULL];
-    assert(batt_powerui_set_policy(55,&error) == -1 && writes == 0 && disables == 0);free(error);error=NULL;
+    assert(batt_powerui_set_policy(hold,55,&error) == -1 && writes == 0 && disables == 0);free(error);error=NULL;
     reset(@[foreign]);
     archive=[NSPropertyListSerialization propertyListWithData:store[@"policies"] options:NSPropertyListMutableContainers format:NULL error:NULL];
     for(id object in archive[@"$objects"]) if([object isKindOfClass:NSMutableDictionary.class] && object[@"soclimit"]) object[@"soclimit"]=@55.5;
     store[@"policies"]=[NSPropertyListSerialization dataWithPropertyList:archive format:NSPropertyListBinaryFormat_v1_0 options:0 error:NULL];
-    assert(batt_powerui_set_policy(55,&error) == -1 && writes == 0 && disables == 0);free(error);error=NULL;
+    assert(batt_powerui_set_policy(hold,55,&error) == -1 && writes == 0 && disables == 0);free(error);error=NULL;
     // Do not accept the old process while launchd restarts powerd.
     reset(@[]); restartDelay=20;
-    assert(batt_powerui_set_policy(55,&error) == 0 && currentPID != 41);
+    assert(batt_powerui_set_policy(hold,55,&error) == 0 && currentPID != 41);
     // Another service may already have stopped powerd before our reload.
     reset(@[]); currentPID=0;
-    assert(batt_powerui_set_policy(55,&error) == 0 && reloads == 0);
+    assert(batt_powerui_set_policy(hold,55,&error) == 0 && reloads == 0);
     for(int failure=0;failure<7;failure++) {
         reset(@[]);
         if(failure == 0) uid=501;
@@ -186,20 +198,20 @@ int main(void) { @autoreleasepool {
         if(failure == 4) signalOK=NO;
         if(failure == 5) restartOK=NO;
         if(failure == 6) listingOK=NO;
-        assert(batt_powerui_set_policy(55,&error) == (failure >= 4 ? BATT_POWERUI_RELOAD_PENDING : -1) && error != NULL);free(error);error=NULL;
+        assert(batt_powerui_set_policy(hold,55,&error) == (failure >= 4 ? BATT_POWERUI_RELOAD_PENDING : -1) && error != NULL);free(error);error=NULL;
         if(failure < 4) assert(writes == 0 && reloads == 0);
     }
     // No-op writes and releases must not restart powerd.
     reset(@[]);
-    assert(batt_powerui_set_policy(100,&error) == 0 && writes == 0 && reloads == 0);
-    assert(batt_powerui_set_policy(55,&error) == 0 && writes == 1 && reloads == 1);
-    assert(batt_powerui_set_policy(55,&error) == 0 && writes == 1 && reloads == 1);
-    assert(batt_powerui_set_policy(100,&error) == 0 && writes == 2 && reloads == 2);
-    assert(batt_powerui_set_policy(100,&error) == 0 && writes == 2 && reloads == 2);
+    assert(batt_powerui_set_policy(hold,100,&error) == 0 && writes == 0 && reloads == 0);
+    assert(batt_powerui_set_policy(hold,55,&error) == 0 && writes == 1 && reloads == 1);
+    assert(batt_powerui_set_policy(hold,55,&error) == 0 && writes == 1 && reloads == 1);
+    assert(batt_powerui_set_policy(hold,100,&error) == 0 && writes == 2 && reloads == 2);
+    assert(batt_powerui_set_policy(hold,100,&error) == 0 && writes == 2 && reloads == 2);
     // The final guard runs immediately before every SIGHUP, including a
     // direct retry, and includes batt's own calibration assertion.
     reset(@[]); fakeAssertionCount=1;
-    assert(batt_powerui_set_policy(55,&error) == BATT_POWERUI_RESTART_DEFERRED && reloads == 0);
+    assert(batt_powerui_set_policy(hold,55,&error) == BATT_POWERUI_RESTART_DEFERRED && reloads == 0);
     free(error); error=NULL;
     assert(batt_powerui_reload_policies(&error) == BATT_POWERUI_RESTART_DEFERRED && reloads == 0);
     free(error); error=NULL;

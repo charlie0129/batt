@@ -45,7 +45,7 @@ func NewNoDrainCommand() *cobra.Command {
 
 This is opt-in and experimental. batt writes powerd's no-drain charge policy and must restart powerd when the policy changes. A powerd restart drops sleep assertions owned by other applications, including caffeinate. batt defers each restart until those assertions are gone and uses the regular native limit meanwhile. The setting is not available in adapter or firmware-managed modes.
 
-macOS may still charge to 100% for battery maintenance. While no-drain is enabled, batt does not provide a lower-limit hysteresis band.`,
+Use batt full-charge-suppression enable to block automatic full charges. While no-drain is enabled, batt does not provide a lower-limit hysteresis band.`,
 		func() (string, error) { return apiClient.SetNoDrain(true) },
 		func() (string, error) { return apiClient.SetNoDrain(false) },
 	)
@@ -157,4 +157,13 @@ func NewSetControlMagSafeLEDCommand() *cobra.Command {
 
 	cmd.AddCommand(enable, disable, alwaysOff)
 	return annotateCapability(cmd, compatibility.FeatureMagSafeLED)
+}
+
+func NewFullChargeSuppressionCommand() *cobra.Command {
+	return newEnableDisableCommand(
+		"full-charge-suppression", "full-charge suppression (experimental)",
+		"Block automatic full charges independently of no-drain. Changing this setting may restart powerd.",
+		func() (string, error) { return apiClient.SetFullChargeSuppression(true) },
+		func() (string, error) { return apiClient.SetFullChargeSuppression(false) },
+	)
 }

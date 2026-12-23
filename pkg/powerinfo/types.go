@@ -25,7 +25,7 @@ type Battery struct {
 	ChargeRate     int          `json:"ChargeRate"`
 	DesignVoltage  float64      `json:"DesignVoltage"`
 
-	// Nil when unavailable, including responses from older daemons.
+	FullChargeSuppression  bool  `json:"FullChargeSuppression,omitempty"`
 	ChargingToFullOverride *bool `json:"ChargingToFullOverride,omitempty"`
 	// ChargeLimitPending reports an exact native target that macOS has
 	// accepted but not applied yet. It is false on battery power, where macOS
@@ -33,7 +33,11 @@ type Battery struct {
 	ChargeLimitPending *bool `json:"ChargeLimitPending,omitempty"`
 }
 
-const FullChargeOverrideNotice = "macOS full-charge override active; charge limit paused to allow charging to 100%."
+const SuppressionChargingNotice = "macOS requests a full charge. Suppression is enabled, but the battery is still charging."
+const SuppressionIdleNotice = "macOS requests a full charge. Suppression is enabled and the battery is not charging."
+
+const FullChargeOverrideIdleNotice = "macOS requests a full charge, but the battery is not charging."
+const FullChargeOverrideNotice = "macOS requests a full charge and the battery is charging."
 const FullChargeOverrideAtFullNotice = "Battery full; charge limit paused until macOS clears the override."
 const ChargeLimitPendingNotice = "macOS has not applied the limit yet and will do so once the battery level changes or charging stops, usually within a few minutes."
 
@@ -41,8 +45,21 @@ func (b *Battery) FullChargeOverrideActive() bool {
 	return b.ChargingToFullOverride != nil && *b.ChargingToFullOverride
 }
 
-func (b *Battery) FullChargeOverrideAtFull(currentCharge int) bool {
-	return b.FullChargeOverrideActive() && (b.State == Full || currentCharge >= 100)
+func (b *Battery) OverrideNotice(charge int) string {
+	switch {
+	case !b.FullChargeOverrideActive():
+		return ""
+	case b.State == Full || charge >= 100:
+		return FullChargeOverrideAtFullNotice
+	case b.FullChargeSuppression && b.State == Charging:
+		return SuppressionChargingNotice
+	case b.FullChargeSuppression:
+		return SuppressionIdleNotice
+	case b.State == Charging:
+		return FullChargeOverrideNotice
+	default:
+		return FullChargeOverrideIdleNotice
+	}
 }
 
 func (b *Battery) ChargeLimitPendingActive() bool {

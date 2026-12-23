@@ -28,6 +28,7 @@ type fakeOperations struct {
 	ignoreRegistration            bool
 	registrationReads             int
 	registrationDelay             int
+	policyFlags                   PolicyFlags
 	policyLimit                   int
 	policyEnabled                 bool
 	policyCalls                   []int
@@ -97,18 +98,19 @@ func (f *fakeOperations) Disable() error {
 	return nil
 }
 
-func (f *fakeOperations) Policy() (int, bool, error) {
+func (f *fakeOperations) Policy(flags PolicyFlags) (int, bool, error) {
 	if f.policyErr != nil {
 		return 100, false, f.policyErr
 	}
 	return f.policyLimit, f.policyEnabled, nil
 }
 
-func (f *fakeOperations) SetPolicy(limit int) error {
+func (f *fakeOperations) SetPolicy(limit int, flags PolicyFlags) error {
 	f.policyCalls = append(f.policyCalls, limit)
 	if f.policySetErr != nil && len(f.policyCalls) == 1 {
 		return f.policySetErr
 	}
+	f.policyFlags = flags
 	f.policyLimit = limit
 	f.policyEnabled = limit < 100
 	return nil
@@ -534,10 +536,11 @@ func TestSliderNativeDoesNotUseRegistration(t *testing.T) {
 func TestNoDrainLimitDisablesAgentBeforeWritingPolicy(t *testing.T) {
 	f := &fakeOperations{custom: true, enabled: true, agentEnabled: true, target: 80, agentTarget: 80, registered: true}
 	c := &Client{api: f, sleep: noSleep}
-	if err := c.SetNoDrainLimit(65); err != nil {
+	flags := PolicyFlags{Drain: true, SuppressFullCharge: true}
+	if err := c.SetNoDrainLimit(65, flags); err != nil {
 		t.Fatal(err)
 	}
-	if !f.policyEnabled || f.policyLimit != 65 || f.agentEnabled || f.enabled {
+	if !f.policyEnabled || f.policyFlags != flags || f.policyLimit != 65 || f.agentEnabled || f.enabled {
 		t.Fatalf("competing agent policy was not released: %+v", f)
 	}
 	if len(f.policyCalls) != 1 || f.policyCalls[0] != 65 {
@@ -551,7 +554,7 @@ func TestNoDrainLimitDisablesAgentBeforeWritingPolicy(t *testing.T) {
 func TestNoDrainFailureCleansPolicyAndRestoresNativeTarget(t *testing.T) {
 	f := &fakeOperations{custom: true, policySetErr: errors.New("unknown archive")}
 	c := &Client{api: f, sleep: noSleep}
-	err := c.SetNoDrainLimit(65)
+	err := c.SetNoDrainLimit(65, PolicyFlags{})
 	if err == nil || len(f.policyCalls) != 2 || f.policyCalls[1] != 100 {
 		t.Fatalf("failed policy was not cleaned up: err=%v calls=%v", err, f.policyCalls)
 	}
@@ -563,10 +566,10 @@ func TestNoDrainFailureCleansPolicyAndRestoresNativeTarget(t *testing.T) {
 func TestNoDrainUnsupportedReturnsErrorWithoutPanic(t *testing.T) {
 	f := &fakeOperations{custom: false}
 	c := &Client{api: f, sleep: noSleep}
-	if _, _, err := c.NoDrainLimit(); !errors.Is(err, ErrNoDrainUnsupported) {
+	if _, _, err := c.NoDrainLimit(PolicyFlags{}); !errors.Is(err, ErrNoDrainUnsupported) {
 		t.Fatalf("NoDrainLimit error = %v", err)
 	}
-	if err := c.SetNoDrainLimit(65); !errors.Is(err, ErrNoDrainUnsupported) {
+	if err := c.SetNoDrainLimit(65, PolicyFlags{}); !errors.Is(err, ErrNoDrainUnsupported) {
 		t.Fatalf("SetNoDrainLimit error = %v", err)
 	}
 	if err := c.DisableNoDrain(); !errors.Is(err, ErrNoDrainUnsupported) {
@@ -578,7 +581,7 @@ func TestNoDrainReloadPendingSkipsCleanupAndNativeRestore(t *testing.T) {
 	for _, cause := range []error{ErrRestartDeferred, ErrReloadPending} {
 		f := &fakeOperations{custom: true, policySetErr: cause}
 		c := &Client{api: f, sleep: noSleep}
-		err := c.SetNoDrainLimit(65)
+		err := c.SetNoDrainLimit(65, PolicyFlags{})
 		if !errors.Is(err, cause) {
 			t.Fatalf("error = %v, want %v", err, cause)
 		}

@@ -86,9 +86,14 @@ func (c *Client) SetAdapterMode(enabled bool) (string, error) {
 // NoDrainStatus describes the saved opt-in and whether its powerd policy is
 // active or waiting for other applications' sleep assertions to end.
 type NoDrainStatus struct {
-	Enabled bool   `json:"enabled"`
-	Phase   string `json:"phase"`
-	Message string `json:"message,omitempty"`
+	SuppressFullCharge bool   `json:"suppressFullCharge,omitempty"`
+	Enabled            bool   `json:"enabled"`
+	Phase              string `json:"phase"`
+	Message            string `json:"message,omitempty"`
+}
+
+func (c *Client) SetFullChargeSuppression(enabled bool) (string, error) {
+	return c.Put("/full-charge-suppression", strconv.FormatBool(enabled))
 }
 
 func (c *Client) SetNoDrain(enabled bool) (string, error) {
