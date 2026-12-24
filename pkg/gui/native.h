@@ -31,6 +31,7 @@ typedef enum {
     BattItemMagSafeEnabled,
     BattItemMagSafeDisabled,
     BattItemMagSafeAlwaysOff,
+    BattItemHardwarePercentage,
     BattItemPreventIdleSleep,
     BattItemDisableChargingPreSleep,
     BattItemPreventSystemSleep,

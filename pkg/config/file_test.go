@@ -163,3 +163,27 @@ func TestRawConfigCarriesChargeOnceTarget(t *testing.T) {
 		t.Fatalf("ChargeOnceTarget = %v, want 100", raw.ChargeOnceTarget)
 	}
 }
+
+func TestHardwarePercentagePersists(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "batt.json")
+	configured, err := NewFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if configured.HardwarePercentage() {
+		t.Fatal("the feature must be off by default")
+	}
+
+	configured.SetHardwarePercentage(true)
+	if err := configured.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	reloaded, err := NewFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reloaded.HardwarePercentage() {
+		t.Fatal("HardwarePercentage() did not survive a save/load cycle")
+	}
+}

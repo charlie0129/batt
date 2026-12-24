@@ -32,6 +32,7 @@ const (
 var (
 	defaultFileConfig = &RawFileConfig{
 		Limit:                        ptr.To(80),
+		HardwarePercentage:           ptr.To(false),
 		PreventIdleSleep:             ptr.To(true),
 		DisableChargingPreSleep:      ptr.To(true),
 		PreventSleepOnAdapterDisable: ptr.To(false),
@@ -116,6 +117,7 @@ func (c *ControlMagSafeMode) UnmarshalJSON(data []byte) error {
 
 type RawFileConfig struct {
 	Limit                   *int                `json:"limit,omitempty"`
+	HardwarePercentage      *bool               `json:"hardwarePercentage,omitempty"`
 	PreventIdleSleep        *bool               `json:"preventIdleSleep,omitempty"`
 	DisableChargingPreSleep *bool               `json:"disableChargingPreSleep,omitempty"`
 	PreventSystemSleep      *bool               `json:"preventSystemSleep,omitempty"`
@@ -145,6 +147,7 @@ func NewRawFileConfigFromConfig(c Config) (*RawFileConfig, error) {
 
 	rawConfig := &RawFileConfig{
 		Limit:                        ptr.To(c.UpperLimit()),
+		HardwarePercentage:           ptr.To(c.HardwarePercentage()),
 		PreventIdleSleep:             ptr.To(c.PreventIdleSleep()),
 		DisableChargingPreSleep:      ptr.To(c.DisableChargingPreSleep()),
 		PreventSystemSleep:           ptr.To(c.PreventSystemSleep()),
@@ -207,6 +210,25 @@ func (f *File) LowerLimit() int {
 	}
 
 	return f.UpperLimit() - delta
+}
+
+func (f *File) HardwarePercentage() bool {
+	if f.c == nil {
+		panic("config is nil")
+	}
+
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+
+	var hardwarePercentage bool
+
+	if f.c.HardwarePercentage != nil {
+		hardwarePercentage = *f.c.HardwarePercentage
+	} else {
+		hardwarePercentage = *defaultFileConfig.HardwarePercentage
+	}
+
+	return hardwarePercentage
 }
 
 func (f *File) PreventIdleSleep() bool {
@@ -400,6 +422,16 @@ func (f *File) SetLowerLimit(i int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.c.LowerLimitDelta = &delta
+}
+
+func (f *File) SetHardwarePercentage(b bool) {
+	if f.c == nil {
+		panic("config is nil")
+	}
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.c.HardwarePercentage = &b
 }
 
 func (f *File) SetPreventIdleSleep(b bool) {
@@ -787,6 +819,7 @@ func (f *File) LogValue() slog.Value {
 	return slog.GroupValue(
 		slog.Int("upperLimit", f.UpperLimit()),
 		slog.Int("lowerLimit", f.LowerLimit()),
+		slog.Bool("hardwarePercentage", f.HardwarePercentage()),
 		slog.Bool("preventIdleSleep", f.PreventIdleSleep()),
 		slog.Bool("disableChargingPreSleep", f.DisableChargingPreSleep()),
 		slog.Bool("preventSystemSleep", f.PreventSystemSleep()),

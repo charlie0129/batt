@@ -42,6 +42,7 @@ const (
 	itemMagSafeEnabled               menuItem = C.BattItemMagSafeEnabled
 	itemMagSafeDisabled              menuItem = C.BattItemMagSafeDisabled
 	itemMagSafeAlwaysOff             menuItem = C.BattItemMagSafeAlwaysOff
+	itemHardwarePercentage           menuItem = C.BattItemHardwarePercentage
 	itemPreventIdleSleep             menuItem = C.BattItemPreventIdleSleep
 	itemDisableChargingPreSleep      menuItem = C.BattItemDisableChargingPreSleep
 	itemPreventSystemSleep           menuItem = C.BattItemPreventSystemSleep

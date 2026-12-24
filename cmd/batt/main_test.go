@@ -33,6 +33,7 @@ func TestHideUnsupportedCommands(t *testing.T) {
 		"lower-limit-delta":                false,
 		"status":                           false,
 		"adapter":                          true,
+		"hardware-percentage":              true,
 		"prevent-idle-sleep":               true,
 		"disable-charging-pre-sleep":       true,
 		"prevent-system-sleep":             true,

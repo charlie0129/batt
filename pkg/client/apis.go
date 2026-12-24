@@ -63,6 +63,10 @@ func (c *Client) SetLowerLimitDelta(delta int) (string, error) {
 	return c.Put("/lower-limit-delta", strconv.Itoa(delta))
 }
 
+func (c *Client) SetHardwarePercentage(enabled bool) (string, error) {
+	return c.Put("/hardware-percentage", strconv.FormatBool(enabled))
+}
+
 func (c *Client) SetPreventIdleSleep(enabled bool) (string, error) {
 	return c.Put("/prevent-idle-sleep", strconv.FormatBool(enabled))
 }
@@ -141,6 +145,22 @@ func (c *Client) GetCurrentCharge() (int, error) {
 		return 0, pkgerrors.Wrapf(err, "failed to unmarshal current charge")
 	}
 	return currentCharge, nil
+}
+
+// GetCurrentChargeWithSource reports whether this reading came from the fuel gauge.
+func (c *Client) GetCurrentChargeWithSource() (int, bool, error) {
+	ret, err := c.Get("/current-charge?source=true")
+	if err != nil {
+		return 0, false, err
+	}
+	var reading struct {
+		Charge   int
+		Hardware bool
+	}
+	if err := json.Unmarshal([]byte(ret), &reading); err != nil {
+		return 0, false, err
+	}
+	return reading.Charge, reading.Hardware, nil
 }
 
 func (c *Client) GetBatteryInfo() (*powerinfo.Battery, error) {

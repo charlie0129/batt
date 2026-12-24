@@ -439,3 +439,26 @@ func TestPrintStatusJSON_PreventSleepOnAdapterDisable(t *testing.T) {
 		})
 	}
 }
+
+func TestStatusJSONHardwarePercentage(t *testing.T) {
+	cfg := statusConfig(80, 2, 0)
+	cfg.SetHardwarePercentage(true)
+	data := &statusData{batteryInfo: chargingBattery(), currentCharge: 70, hardwareCharge: true, capabilities: compatibility.Permissive()}
+	var buf bytes.Buffer
+	cmd := &cobra.Command{}
+	cmd.SetOut(&buf)
+	if err := printStatusJSON(cmd, data, cfg); err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		Configuration struct {
+			HardwarePercentage bool `json:"hardwarePercentage"`
+		}
+		Battery struct {
+			HardwareCharge bool `json:"hardwareCharge"`
+		}
+	}
+	if err := json.Unmarshal(buf.Bytes(), &result); err != nil || !result.Configuration.HardwarePercentage || !result.Battery.HardwareCharge {
+		t.Fatalf("unexpected status: %s", buf.String())
+	}
+}

@@ -115,6 +115,7 @@ func capabilityLogAttrs(capabilities compatibility.Capabilities) []any {
 		"chargeControlMode", capabilities.ChargeControlMode,
 		"nativeExactTargets", capabilities.NativeExactTargets,
 		"supportedLimits", capabilities.SupportedLimits,
+		"hardwarePercentage", capabilities.Supports(compatibility.FeatureHardwarePercentage),
 		"sleepHooks", capabilities.SleepHooks,
 		"magSafeLED", capabilities.MagSafeLED,
 		"adapterControl", capabilities.AdapterControl,
@@ -156,6 +157,10 @@ func (d *Daemon) disableUnsupportedConfiguredFeatures() {
 	caps := d.getCapabilities()
 	conf := d.conf
 	changed := false
+	if !caps.Supports(compatibility.FeatureHardwarePercentage) && conf.HardwarePercentage() {
+		conf.SetHardwarePercentage(false)
+		changed = true
+	}
 	if !caps.SleepHooks {
 		if conf.PreventIdleSleep() {
 			conf.SetPreventIdleSleep(false)

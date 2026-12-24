@@ -752,6 +752,7 @@ func exactNative() *fakeNativeLimit {
 type memConfigState struct {
 	upper                        int
 	lower                        int
+	hardwarePercentage           bool
 	preventIdleSleep             bool
 	disableChargingPreSleep      bool
 	preventSystemSleep           bool
@@ -814,6 +815,12 @@ func (m *memConfig) LowerLimit() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.lower
+}
+
+func (m *memConfig) HardwarePercentage() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.hardwarePercentage
 }
 
 func (m *memConfig) PreventIdleSleep() bool {
@@ -908,6 +915,10 @@ func (m *memConfig) ChargeOnceTarget() int {
 
 func (m *memConfig) SetUpperLimit(i int) { m.set(func(s *memConfigState) { s.upper = i }) }
 func (m *memConfig) SetLowerLimit(i int) { m.set(func(s *memConfigState) { s.lower = i }) }
+func (m *memConfig) SetHardwarePercentage(b bool) {
+	m.set(func(s *memConfigState) { s.hardwarePercentage = b })
+}
+
 func (m *memConfig) SetPreventIdleSleep(b bool) {
 	m.set(func(s *memConfigState) { s.preventIdleSleep = b })
 }
