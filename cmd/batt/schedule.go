@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/charlie0129/batt/pkg/compatibility"
+	"github.com/charlie0129/batt/pkg/config"
 )
 
 func NewScheduleCommand() *cobra.Command {
@@ -110,7 +111,7 @@ func newScheduleShowCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "show",
 		Short: "Show the current calibration schedule",
-		Long:  "Show the current calibration schedule and next run times.",
+		Long:  "Show the current calibration schedule and next run time.",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runScheduleShow(cmd)
@@ -163,17 +164,22 @@ func runScheduleSkip(cmd *cobra.Command) error {
 }
 
 func runScheduleShow(cmd *cobra.Command) error {
-	nextRuns, err := apiClient.Schedule("")
+	conf, err := apiClient.GetConfig()
 	if err != nil {
 		return err
 	}
-	if len(nextRuns) == 0 {
+	cron := config.NewFileFromConfig(conf, "").Cron()
+	if cron == "" {
 		cmd.Println("Calibration schedule is not set.")
 		return nil
 	}
-	cmd.Printf("Next %d run(s):\n", len(nextRuns))
-	for _, run := range nextRuns {
-		cmd.Printf("  - %s\n", run.Local().Format(time.DateTime))
+	tr, err := apiClient.GetTelemetry(false, true)
+	if err != nil {
+		return err
+	}
+	cmd.Printf("Schedule: %s\n", cron)
+	if tr.Calibration != nil && !tr.Calibration.ScheduledAt.IsZero() {
+		cmd.Printf("Next run: %s\n", tr.Calibration.ScheduledAt.Local().Format(time.DateTime))
 	}
 	return nil
 }
