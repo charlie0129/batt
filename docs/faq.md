@@ -1,5 +1,30 @@
 # FAQ
 
+### What does batt change on my Mac, and what happens after a reboot?
+
+You do not need a special system backup before trying `batt` (though keeping a regular backup of your Mac is always sensible). Restarting your Mac does not uninstall `batt` or erase its saved settings: the background daemon starts automatically on boot and reapplies your saved configuration.
+
+It helps to distinguish between hardware/system controls and persistent files:
+
+- **Direct SMC control** (legacy, firmware-managed, and adapter modes): `batt` changes hardware controls for charging, power adapter input, and supported MagSafe LEDs. Apple firmware resets these hardware controls on reboot (as noted in [issue #111](https://github.com/charlie0129/batt/issues/111)), after which the installed background daemon can reapply your saved charging policy.
+- **Native mode**: `batt` manages the built-in macOS charge limit. Disabling `batt` (or cleanly shutting down the daemon) releases that limit and hands charging back to macOS without restoring any previous Apple charge-limit setting. Do not assume that every charging or system setting resets automatically on reboot.
+- **Sleep prevention (opt-in)**: The optional feature that prevents sleep while the power adapter is disabled temporarily changes the system-wide `SleepDisabled` power setting and restores the previous value when the adapter is re-enabled or the daemon stops. See [Prevent sleep when adapter is disabled](usage.md#prevent-sleep-when-adapter-is-disabled) for details and recovery instructions.
+
+In a default installation (`batt install` or the GUI daemon installer), `batt` uses the following files:
+
+| File | Purpose | Persistence |
+| --- | --- | --- |
+| `/Library/LaunchDaemons/cc.chlc.batt.plist` | Background service registration for `batt install` | Retained across reboots until uninstalled |
+| `/etc/batt.json` | Default saved configuration | Retained across reboots and daemon removal |
+| `/etc/batt.state.json` | Saved calibration state (when applicable) | Retained across reboots and daemon removal |
+| `/etc/batt.sleep.json` | Recovery information for temporary `SleepDisabled` changes | Cleared once restored; persists across reboots if recovery is pending |
+| `/tmp/batt.log` | Temporary daemon log | Cleaned by macOS on reboot |
+| `/var/run/batt.sock` | Runtime communication socket between the client and daemon | Runtime-only; cleared on reboot and recreated when the daemon starts |
+
+These are the default locations. If you installed `batt` via Homebrew, Homebrew Services manages its own service registration, may use `/opt/homebrew/etc/batt.json` (with state files such as `batt.state.json` and `batt.sleep.json` stored alongside the configuration file), and logs to `/var/log/batt.log` on v0.7.5+. Separately, the installed application or CLI binary itself remains where you installed it (for example, `/Applications/batt.app`, `/usr/local/bin/batt`, or `/opt/homebrew/bin/batt`) until removed.
+
+Note that quitting the GUI app only closes the menu bar client and leaves the background daemon running. To stop the daemon and remove `batt` completely, see [How to uninstall?](#how-to-uninstall).
+
 ### How to uninstall?
 
 #### GUI version
