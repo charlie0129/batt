@@ -66,17 +66,18 @@ func NewScheduler(task, preCheck TaskFunc, onUpcoming, onError NotifyFunc) *Sche
 		PreCheck:   preCheck,
 		parser:     cron.NewParser(cron.SecondOptional | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor),
 		controlCh:  make(chan controlMsg, 4),
-		stopCh:     make(chan struct{}),
 	}
 	return s
 }
 
 func (s *Scheduler) Stop() {
-	select {
-	case <-s.stopCh: // already closed
-	default:
-		close(s.stopCh)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.running {
+		return
 	}
+	s.running = false
+	close(s.stopCh)
 }
 
 func (s *Scheduler) Start() {
@@ -86,7 +87,8 @@ func (s *Scheduler) Start() {
 		return
 	}
 	s.running = true
-	go s.runScheduled()
+	s.stopCh = make(chan struct{}) // a closed channel cannot be reused after Stop
+	go s.runScheduled(s.stopCh)
 }
 
 func (s *Scheduler) Schedule(cronExpr string) error {
@@ -172,13 +174,8 @@ func (s *Scheduler) Status() (nextRun time.Time, running bool) {
 	return
 }
 
-func (s *Scheduler) runScheduled() {
-	defer func() {
-		s.mu.Lock()
-		s.running = false
-		s.mu.Unlock()
-		slog.Debug("scheduler stopped")
-	}()
+func (s *Scheduler) runScheduled(stopCh <-chan struct{}) {
+	defer slog.Debug("scheduler stopped")
 
 	slog.Debug("scheduler started")
 
@@ -250,11 +247,8 @@ func (s *Scheduler) runScheduled() {
 					}
 				}()
 				s.advanceNextRun()
-			case <-s.stopCh:
+			case <-stopCh:
 				timer.Stop()
-				s.mu.Lock()
-				s.running = false
-				s.mu.Unlock()
 				return
 			case msg := <-s.controlCh: // internal control messages
 				slog.Debug("received control msg",
