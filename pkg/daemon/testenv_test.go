@@ -621,17 +621,17 @@ type fakeNativeLimit struct {
 	disables   int
 	// deferRegistration leaves new targets pending, as macOS does while the
 	// battery charges. pending is the target it has yet to apply.
-	deferRegistration bool
-	pending           int
-	chargePolicyLimit      int
-	policyFlags       powerui.PolicyFlags
-	chargePolicyEnabled    bool
-	chargePolicySets       []int
-	chargePolicyDisables   int
-	chargePolicyErr        error
-	chargePolicySetErr     error
-	chargePolicyReloads    int
-	chargePolicyReloadErr  error
+	deferRegistration     bool
+	pending               int
+	chargePolicyLimit     int
+	policyFlags           powerui.PolicyFlags
+	chargePolicyEnabled   bool
+	chargePolicySets      []int
+	chargePolicyDisables  int
+	chargePolicyErr       error
+	chargePolicySetErr    error
+	chargePolicyReloads   int
+	chargePolicyReloadErr error
 }
 
 func (f *fakeNativeLimit) Supported() bool            { return f.supported }

@@ -61,14 +61,14 @@ var ErrReloadPending = errors.New("powerd policy reload is not confirmed")
 // Mac is connected to power again. Another reload changes neither.
 var ErrRegistrationPending = errors.New("macOS has accepted the target but not applied it yet")
 
-// The client chooses the preference path or the slider API. Tests replace
-// these operations without calling Apple services or changing preferences.
 // PolicyFlags controls independent behaviors of a native powerd ceiling.
 type PolicyFlags struct {
 	Drain              bool
 	SuppressFullCharge bool
 }
 
+// The client chooses the preference path or the slider API. Tests replace
+// these operations without calling Apple services or changing preferences.
 type policyOperations interface {
 	Policy(flags PolicyFlags) (int, bool, error)
 	SetPolicy(int, PolicyFlags) error
