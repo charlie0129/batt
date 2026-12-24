@@ -623,15 +623,15 @@ type fakeNativeLimit struct {
 	// battery charges. pending is the target it has yet to apply.
 	deferRegistration bool
 	pending           int
-	noDrainLimit      int
+	chargePolicyLimit      int
 	policyFlags       powerui.PolicyFlags
-	noDrainEnabled    bool
-	noDrainSets       []int
-	noDrainDisables   int
-	noDrainErr        error
-	noDrainSetErr     error
-	noDrainReloads    int
-	noDrainReloadErr  error
+	chargePolicyEnabled    bool
+	chargePolicySets       []int
+	chargePolicyDisables   int
+	chargePolicyErr        error
+	chargePolicySetErr     error
+	chargePolicyReloads    int
+	chargePolicyReloadErr  error
 }
 
 func (f *fakeNativeLimit) Supported() bool            { return f.supported }
@@ -691,48 +691,48 @@ func (f *fakeNativeLimit) Disable() error {
 }
 
 func (f *fakeNativeLimit) NoDrainLimit(flags powerui.PolicyFlags) (int, bool, error) {
-	if f.noDrainErr != nil {
-		return 100, false, f.noDrainErr
+	if f.chargePolicyErr != nil {
+		return 100, false, f.chargePolicyErr
 	}
 	if !f.exact {
 		return 100, false, powerui.ErrNoDrainUnsupported
 	}
-	if !f.noDrainEnabled {
+	if !f.chargePolicyEnabled {
 		return 100, false, nil
 	}
 	if f.policyFlags != flags {
 		return 0, true, nil
 	}
-	return f.noDrainLimit, true, nil
+	return f.chargePolicyLimit, true, nil
 }
 
 func (f *fakeNativeLimit) SetNoDrainLimit(limit int, flags powerui.PolicyFlags) error {
-	if f.noDrainErr != nil {
-		return f.noDrainErr
+	if f.chargePolicyErr != nil {
+		return f.chargePolicyErr
 	}
-	if f.noDrainSetErr != nil {
-		return f.noDrainSetErr
+	if f.chargePolicySetErr != nil {
+		return f.chargePolicySetErr
 	}
 	f.policyFlags = flags
-	f.noDrainSets = append(f.noDrainSets, limit)
+	f.chargePolicySets = append(f.chargePolicySets, limit)
 	// The real controller disables PowerUIAgent before saving powerd's policy.
 	_ = f.Disable()
-	f.noDrainLimit, f.noDrainEnabled = limit, true
-	return f.noDrainReloadErr
+	f.chargePolicyLimit, f.chargePolicyEnabled = limit, true
+	return f.chargePolicyReloadErr
 }
 
 func (f *fakeNativeLimit) DisableNoDrain() error {
-	if f.noDrainErr != nil {
-		return f.noDrainErr
+	if f.chargePolicyErr != nil {
+		return f.chargePolicyErr
 	}
-	f.noDrainDisables++
-	f.noDrainLimit, f.noDrainEnabled = 100, false
-	return f.noDrainReloadErr
+	f.chargePolicyDisables++
+	f.chargePolicyLimit, f.chargePolicyEnabled = 100, false
+	return f.chargePolicyReloadErr
 }
 
 func (f *fakeNativeLimit) ReloadNoDrain() error {
-	f.noDrainReloads++
-	return f.noDrainReloadErr
+	f.chargePolicyReloads++
+	return f.chargePolicyReloadErr
 }
 
 // sliderNative is a macOS 26-style native backend offering slider values only.

@@ -12,7 +12,7 @@ import (
 	"github.com/charlie0129/batt/pkg/powerui"
 )
 
-func noDrainCaffeinate() []SleepAssertion {
+func chargePolicyCaffeinate() []SleepAssertion {
 	return []SleepAssertion{{PID: 4242, Type: "PreventUserIdleSystemSleep", Name: "caffeinate command-line tool"}}
 }
 
@@ -21,18 +21,18 @@ func TestNoDrainIsOptInAndIdempotent(t *testing.T) {
 	if f.mem != nil {
 		t.Fatal("exact native fixture should use a file config")
 	}
-	if !f.d.maintainLoopForced() || f.native.noDrainEnabled || len(f.native.noDrainSets) != 0 {
+	if !f.d.maintainLoopForced() || f.native.chargePolicyEnabled || len(f.native.chargePolicySets) != 0 {
 		t.Fatal("no-drain was enabled without an explicit opt-in")
 	}
 	r := f.put("/no-drain", "true")
-	if r.Code != http.StatusCreated || !f.file.NoDrain() || !f.native.noDrainEnabled || f.native.enabled {
+	if r.Code != http.StatusCreated || !f.file.NoDrain() || !f.native.chargePolicyEnabled || f.native.enabled {
 		t.Fatalf("enable failed: %d %s config=%t native=%+v", r.Code, r.Body.String(), f.file.NoDrain(), f.native)
 	}
-	if got := f.d.getNoDrainStatus(); got.Phase != noDrainActive {
+	if got := f.d.chargePolicySnapshot(); got.Phase != chargePolicyActive {
 		t.Fatalf("status = %+v, want active", got)
 	}
-	calls := len(f.native.noDrainSets)
-	if !f.d.maintainLoopForced() || len(f.native.noDrainSets) != calls {
+	calls := len(f.native.chargePolicySets)
+	if !f.d.maintainLoopForced() || len(f.native.chargePolicySets) != calls {
 		t.Fatal("steady-state maintenance rewrote the no-drain policy")
 	}
 }
@@ -41,29 +41,29 @@ func TestNoDrainDefersForBattCalibrationAssertion(t *testing.T) {
 	f := newExactNativeFixture(t)
 	f.asserts.foreign = []SleepAssertion{{PID: os.Getpid(), Type: "PreventUserIdleSystemSleep", Name: "batt auto calibration"}}
 	r := f.put("/no-drain", "true")
-	if r.Code != http.StatusCreated || len(f.native.noDrainSets) != 0 || !f.native.enabled {
+	if r.Code != http.StatusCreated || len(f.native.chargePolicySets) != 0 || !f.native.enabled {
 		t.Fatalf("calibration assertion was not protected: %d %s native=%+v", r.Code, r.Body.String(), f.native)
 	}
 }
 
 func TestNoDrainDefersPowerdRestartForForeignAssertions(t *testing.T) {
 	f := newExactNativeFixture(t)
-	f.asserts.foreign = noDrainCaffeinate()
+	f.asserts.foreign = chargePolicyCaffeinate()
 	r := f.put("/no-drain", "true")
 	if r.Code != http.StatusCreated || !strings.Contains(r.Body.String(), "deferred") {
 		t.Fatalf("deferred enable = %d %s", r.Code, r.Body.String())
 	}
-	if !f.file.NoDrain() || f.native.noDrainEnabled || len(f.native.noDrainSets) != 0 {
+	if !f.file.NoDrain() || f.native.chargePolicyEnabled || len(f.native.chargePolicySets) != 0 {
 		t.Fatalf("deferred enable changed powerd: config=%t native=%+v", f.file.NoDrain(), f.native)
 	}
 	if !f.native.enabled || f.native.limit != 80 {
 		t.Fatalf("ordinary native fallback missing: %+v", f.native)
 	}
-	if got := f.d.getNoDrainStatus(); got.Phase != noDrainWaiting {
+	if got := f.d.chargePolicySnapshot(); got.Phase != chargePolicyWaiting {
 		t.Fatalf("status = %+v, want waiting", got)
 	}
 	f.asserts.foreign = nil
-	if !f.d.maintainLoopForced() || !f.native.noDrainEnabled || f.native.enabled {
+	if !f.d.maintainLoopForced() || !f.native.chargePolicyEnabled || f.native.enabled {
 		t.Fatalf("deferred policy did not apply after assertions ended: %+v", f.native)
 	}
 }
@@ -71,16 +71,16 @@ func TestNoDrainDefersPowerdRestartForForeignAssertions(t *testing.T) {
 func TestNoDrainDefersTargetChangeWithoutDroppingOldCeiling(t *testing.T) {
 	f := newExactNativeFixture(t)
 	f.put("/no-drain", "true")
-	f.asserts.foreign = noDrainCaffeinate()
+	f.asserts.foreign = chargePolicyCaffeinate()
 	r := f.put("/limit", "70")
-	if r.Code != http.StatusCreated || f.native.noDrainLimit != 80 || len(f.native.noDrainSets) != 1 {
+	if r.Code != http.StatusCreated || f.native.chargePolicyLimit != 80 || len(f.native.chargePolicySets) != 1 {
 		t.Fatalf("target change restarted powerd or dropped old policy: %d %s native=%+v", r.Code, r.Body.String(), f.native)
 	}
 	if f.native.enabled {
 		t.Fatal("competing PowerUIAgent policy was enabled while waiting")
 	}
 	f.asserts.foreign = nil
-	if !f.d.maintainLoopForced() || f.native.noDrainLimit != 70 || len(f.native.noDrainSets) != 2 {
+	if !f.d.maintainLoopForced() || f.native.chargePolicyLimit != 70 || len(f.native.chargePolicySets) != 2 {
 		t.Fatalf("target did not apply after assertions ended: %+v", f.native)
 	}
 }
@@ -88,20 +88,20 @@ func TestNoDrainDefersTargetChangeWithoutDroppingOldCeiling(t *testing.T) {
 func TestNoDrainDisableAlsoWaitsForSafePowerdRestart(t *testing.T) {
 	f := newExactNativeFixture(t)
 	f.put("/no-drain", "true")
-	f.asserts.foreign = noDrainCaffeinate()
+	f.asserts.foreign = chargePolicyCaffeinate()
 	r := f.put("/no-drain", "false")
-	if r.Code != http.StatusCreated || f.file.NoDrain() || !f.native.noDrainEnabled {
+	if r.Code != http.StatusCreated || f.file.NoDrain() || !f.native.chargePolicyEnabled {
 		t.Fatalf("disable did not preserve a safe pending transition: %d %s native=%+v", r.Code, r.Body.String(), f.native)
 	}
 	f.asserts.foreign = nil
-	if !f.d.maintainLoopForced() || f.native.noDrainEnabled || !f.native.enabled || f.native.limit != 80 {
+	if !f.d.maintainLoopForced() || f.native.chargePolicyEnabled || !f.native.enabled || f.native.limit != 80 {
 		t.Fatalf("regular native limit was not restored: %+v", f.native)
 	}
 }
 
 func TestNoDrainDisableWithoutPolicyClearsDeferredStatus(t *testing.T) {
 	f := newExactNativeFixture(t)
-	f.asserts.foreign = noDrainCaffeinate()
+	f.asserts.foreign = chargePolicyCaffeinate()
 	if r := f.put("/no-drain", "true"); r.Code != http.StatusCreated {
 		t.Fatal(r.Body.String())
 	}
@@ -109,7 +109,7 @@ func TestNoDrainDisableWithoutPolicyClearsDeferredStatus(t *testing.T) {
 	if r := f.put("/no-drain", "false"); r.Code != http.StatusCreated {
 		t.Fatal(r.Body.String())
 	}
-	if got := f.d.getNoDrainStatus(); got.Phase != noDrainOff {
+	if got := f.d.chargePolicySnapshot(); got.Phase != chargePolicyOff {
 		t.Fatalf("status = %+v, want off", got)
 	}
 }
@@ -117,39 +117,39 @@ func TestNoDrainDisableWithoutPolicyClearsDeferredStatus(t *testing.T) {
 func TestNoDrainReloadPendingRetriesBeforeNativeRestore(t *testing.T) {
 	f := newExactNativeFixture(t)
 	f.put("/no-drain", "true")
-	f.native.noDrainReloadErr = powerui.ErrReloadPending
+	f.native.chargePolicyReloadErr = powerui.ErrReloadPending
 	r := f.put("/no-drain", "false")
-	if r.Code != http.StatusCreated || f.file.NoDrain() || !f.d.noDrainReloadPending.Load() {
+	if r.Code != http.StatusCreated || f.file.NoDrain() || f.d.pendingChargePolicy.Load() == nil {
 		t.Fatalf("release was not left pending: %d %s", r.Code, r.Body.String())
 	}
-	if f.native.enabled || f.native.noDrainReloads != 0 {
+	if f.native.enabled || f.native.chargePolicyReloads != 0 {
 		t.Fatalf("competing native policy restored before reload: %+v", f.native)
 	}
-	if !f.d.maintainLoopForced() || f.native.noDrainReloads != 1 || !f.d.noDrainReloadPending.Load() {
+	if !f.d.maintainLoopForced() || f.native.chargePolicyReloads != 1 || f.d.pendingChargePolicy.Load() == nil {
 		t.Fatalf("pending release was not retried safely: %+v", f.native)
 	}
-	f.native.noDrainReloadErr = nil
-	if !f.d.maintainLoopForced() || f.d.noDrainReloadPending.Load() || !f.native.enabled || f.native.limit != 80 {
+	f.native.chargePolicyReloadErr = nil
+	if !f.d.maintainLoopForced() || f.d.pendingChargePolicy.Load() != nil || !f.native.enabled || f.native.limit != 80 {
 		t.Fatalf("release did not complete after reload: %+v", f.native)
 	}
 }
 
 func TestNoDrainApplyReloadPendingDoesNotRestoreCompetingLimit(t *testing.T) {
 	f := newExactNativeFixture(t)
-	f.native.noDrainReloadErr = powerui.ErrRestartDeferred
+	f.native.chargePolicyReloadErr = powerui.ErrRestartDeferred
 	r := f.put("/no-drain", "true")
-	if r.Code != http.StatusCreated || !f.file.NoDrain() || !f.d.noDrainReloadPending.Load() || f.native.enabled {
+	if r.Code != http.StatusCreated || !f.file.NoDrain() || f.d.pendingChargePolicy.Load() == nil || f.native.enabled {
 		t.Fatalf("deferred apply restored competing native limit: %d %s native=%+v", r.Code, r.Body.String(), f.native)
 	}
-	f.native.noDrainReloadErr = nil
-	if !f.d.maintainLoopForced() || f.d.noDrainReloadPending.Load() || !f.native.noDrainEnabled {
+	f.native.chargePolicyReloadErr = nil
+	if !f.d.maintainLoopForced() || f.d.pendingChargePolicy.Load() != nil || !f.native.chargePolicyEnabled {
 		t.Fatalf("saved policy was not reloaded: %+v", f.native)
 	}
 }
 
 func TestNoDrainDeferredFallbackRetainsRegistrationPending(t *testing.T) {
 	f := newExactNativeFixture(t)
-	f.asserts.foreign = noDrainCaffeinate()
+	f.asserts.foreign = chargePolicyCaffeinate()
 	f.native.deferRegistration = true
 	r := f.put("/no-drain", "true")
 	if r.Code != http.StatusCreated || f.d.pendingNativeLimit.Load() != 80 || !f.chargeLimitPending(t) {
@@ -160,15 +160,15 @@ func TestNoDrainDeferredFallbackRetainsRegistrationPending(t *testing.T) {
 func TestNoDrainPolicyFailureRestoresRegularNativeLimit(t *testing.T) {
 	f := newExactNativeFixture(t)
 	f.put("/full-charge-suppression", "true")
-	f.native.noDrainSetErr = errors.New("unrecognized policy archive")
+	f.native.chargePolicySetErr = errors.New("unrecognized policy archive")
 	r := f.put("/no-drain", "true")
 	if r.Code != http.StatusCreated || !strings.Contains(r.Body.String(), "turned off") {
 		t.Fatalf("fallback response = %d %s", r.Code, r.Body.String())
 	}
-	if f.file.NoDrain() || f.file.SuppressFullCharge() || !f.native.enabled || f.native.limit != 80 || f.native.noDrainEnabled {
+	if f.file.NoDrain() || f.file.SuppressFullCharge() || !f.native.enabled || f.native.limit != 80 || f.native.chargePolicyEnabled {
 		t.Fatalf("fallback did not restore regular native control: config=%t native=%+v", f.file.NoDrain(), f.native)
 	}
-	if got := f.d.getNoDrainStatus(); got.Phase != noDrainError {
+	if got := f.d.chargePolicySnapshot(); got.Phase != chargePolicyError {
 		t.Fatalf("status = %+v, want error", got)
 	}
 }
@@ -178,7 +178,7 @@ func TestNoDrainDisableKeepsRequestedStateWhenNativeRestoreFails(t *testing.T) {
 	f.put("/no-drain", "true")
 	f.native.err = errors.New("PowerUIAgent is reloading")
 	r := f.put("/no-drain", "false")
-	if r.Code != http.StatusCreated || f.file.NoDrain() || f.native.noDrainEnabled {
+	if r.Code != http.StatusCreated || f.file.NoDrain() || f.native.chargePolicyEnabled {
 		t.Fatalf("disable rolled back or left policy active: %d %s config=%t native=%+v", r.Code, r.Body.String(), f.file.NoDrain(), f.native)
 	}
 }
@@ -187,7 +187,7 @@ func TestNoDrainChargeFullReleasesCeiling(t *testing.T) {
 	f := newExactNativeFixture(t, withCharge(50))
 	f.put("/no-drain", "true")
 	r := f.post("/charge-once/full")
-	if r.Code != http.StatusCreated || f.native.noDrainEnabled || f.file.ChargeOnceTarget() != 100 {
+	if r.Code != http.StatusCreated || f.native.chargePolicyEnabled || f.file.ChargeOnceTarget() != 100 {
 		t.Fatalf("charge full did not release no-drain: %d %s native=%+v", r.Code, r.Body.String(), f.native)
 	}
 }
@@ -216,7 +216,7 @@ func TestNoDrainAssertionReadFailureDefersRatherThanRestarting(t *testing.T) {
 	f := newExactNativeFixture(t)
 	f.asserts.foreignErr = errors.New("assertion service unavailable")
 	r := f.put("/no-drain", "true")
-	if r.Code != http.StatusCreated || len(f.native.noDrainSets) != 0 || !f.native.enabled {
+	if r.Code != http.StatusCreated || len(f.native.chargePolicySets) != 0 || !f.native.enabled {
 		t.Fatalf("assertion read failure was not safely deferred: %d %s native=%+v", r.Code, r.Body.String(), f.native)
 	}
 }
@@ -225,24 +225,6 @@ func TestNoDrainCapabilitiesRemainNativeOnly(t *testing.T) {
 	f := newExactNativeFixture(t)
 	if got := f.caps(); got.ChargeControlMode != compatibility.ChargeControlNative || !got.NativeExactTargets {
 		t.Fatalf("unexpected capabilities: %+v", got)
-	}
-}
-
-func TestSuppressionWaitsForPolicyReload(t *testing.T) {
-	f := newExactNativeFixture(t)
-	f.battery.override = true
-	f.asserts.foreign = noDrainCaffeinate()
-	f.put("/full-charge-suppression", "true")
-	for _, active := range []bool{false, true} {
-		var info struct{ FullChargeSuppression bool }
-		if err := json.Unmarshal(f.mustServe(http.MethodGet, "/battery-info", "", http.StatusOK).Body.Bytes(), &info); err != nil {
-			t.Fatal(err)
-		}
-		if !f.file.SuppressFullCharge() || info.FullChargeSuppression != active {
-			t.Fatalf("saved suppression should be enabled, active=%t, want %t", info.FullChargeSuppression, active)
-		}
-		f.asserts.foreign = nil
-		f.d.maintainLoopForced()
 	}
 }
 
@@ -266,14 +248,55 @@ func TestIndependentChargingOptions(t *testing.T) {
 			t.Fatalf("%+v: %s", step, r.Body.String())
 		}
 		if !step.noDrain && !step.suppress {
-			if f.native.noDrainEnabled || !f.native.enabled {
+			if f.native.chargePolicyEnabled || !f.native.enabled {
 				t.Fatal("regular native limit not restored")
 			}
 			continue
 		}
 		want := powerui.PolicyFlags{Drain: !step.noDrain, SuppressFullCharge: step.suppress}
-		if !f.native.noDrainEnabled || f.native.enabled || f.native.policyFlags != want {
+		if !f.native.chargePolicyEnabled || f.native.enabled || f.native.policyFlags != want {
 			t.Fatalf("%+v: native %+v", step, f.native)
 		}
 	}
+}
+
+func TestBatteryInfoReportsLastAppliedSuppression(t *testing.T) {
+	f := newExactNativeFixture(t)
+	f.battery.override = true
+	check := func(want bool) {
+		t.Helper()
+		var info struct{ FullChargeSuppression bool }
+		if err := json.Unmarshal(f.mustServe(http.MethodGet, "/battery-info", "", http.StatusOK).Body.Bytes(), &info); err != nil {
+			t.Fatal(err)
+		}
+		if info.FullChargeSuppression != want {
+			t.Fatalf("reported suppression = %t, want %t", info.FullChargeSuppression, want)
+		}
+	}
+	f.asserts.foreign = chargePolicyCaffeinate()
+	f.mustServe(http.MethodPut, "/full-charge-suppression", "true", http.StatusCreated)
+	check(false)
+	f.asserts.foreign = nil
+	f.d.maintainLoopForced()
+	check(true)
+	f.mustServe(http.MethodPut, "/full-charge-suppression", "false", http.StatusCreated)
+	f.mustServe(http.MethodPut, "/no-drain", "true", http.StatusCreated)
+	// Simulate a read between changing the preference and saving it.
+	f.file.SetSuppressFullCharge(true)
+	check(false)
+	f.file.SetSuppressFullCharge(false)
+
+	f.native.chargePolicyReloadErr = powerui.ErrRestartDeferred
+	f.mustServe(http.MethodPut, "/full-charge-suppression", "true", http.StatusCreated)
+	check(false)
+	// The saved policy reloads, but the next change must wait.
+	f.native.chargePolicyReloadErr = nil
+	f.asserts.foreign = chargePolicyCaffeinate()
+	f.mustServe(http.MethodPut, "/no-drain", "false", http.StatusCreated)
+	check(true)
+	f.mustServe(http.MethodPut, "/full-charge-suppression", "false", http.StatusCreated)
+	check(true)
+	f.asserts.foreign = nil
+	f.d.maintainLoopForced()
+	check(false)
 }

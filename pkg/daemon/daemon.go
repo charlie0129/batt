@@ -66,12 +66,9 @@ type Daemon struct {
 	// applied at the last maintenance pass, or zero. Handlers read it without
 	// waiting for a pass.
 	pendingNativeLimit atomic.Int32
-	// noDrainState describes whether the opt-in powerd policy is active,
-	// waiting for foreign sleep assertions, or fell back to native control.
-	noDrainState atomic.Pointer[noDrainStatus]
-	// noDrainReloadPending records a saved policy whose powerd reload has not
-	// completed. Saved policy absence alone must not mark a release complete.
-	noDrainReloadPending atomic.Bool
+	chargePolicy       atomic.Pointer[chargePolicyStatus]
+	// A saved change, including removal, takes effect only after powerd reloads.
+	pendingChargePolicy atomic.Pointer[chargePolicyStatus]
 
 	// loopDelay holds the maintain loop back around sleep and wake. See
 	// holdMaintainLoop.

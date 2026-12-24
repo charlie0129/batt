@@ -3,12 +3,14 @@ package daemon
 import (
 	"errors"
 	"net/http"
-
-	"github.com/charlie0129/batt/pkg/compatibility"
 )
 
 func (d *Daemon) getNoDrain(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, d.getNoDrainStatus())
+	writeJSON(w, http.StatusOK, struct {
+		chargePolicyStatus
+		Enabled            bool `json:"enabled"`
+		SuppressFullCharge bool `json:"suppressFullCharge,omitempty"`
+	}{d.chargePolicySnapshot(), d.conf.NoDrain(), d.conf.SuppressFullCharge()})
 }
 
 func (d *Daemon) policySetting(name string, get func() bool, set func(bool)) http.HandlerFunc {
@@ -18,14 +20,14 @@ func (d *Daemon) policySetting(name string, get func() bool, set func(bool)) htt
 			d.fail(w, http.StatusBadRequest, err)
 			return
 		}
-		caps := d.getCapabilities()
-		if !caps.ChargingControl || caps.ChargeControlMode != compatibility.ChargeControlNative || !caps.NativeExactTargets {
+		d.transitionMu.Lock()
+		defer d.transitionMu.Unlock()
+
+		if !d.getCapabilities().NativeExactTargets {
 			d.fail(w, http.StatusConflict, errors.New("native macOS charge control with exact targets is required"))
 			return
 		}
 
-		d.transitionMu.Lock()
-		defer d.transitionMu.Unlock()
 		previous := get()
 		set(enabled)
 		if err := d.conf.Save(); err != nil {
@@ -35,14 +37,14 @@ func (d *Daemon) policySetting(name string, get func() bool, set func(bool)) htt
 		}
 		d.maintainLoopForced()
 
-		state := d.getNoDrainStatus()
+		state := d.chargePolicySnapshot()
 		message := name + " disabled"
 		switch state.Phase {
-		case noDrainWaiting:
+		case chargePolicyWaiting:
 			message = "Setting saved. Pending update: " + state.Message
-		case noDrainError:
+		case chargePolicyError:
 			message = state.Message
-			if !state.Enabled && !state.SuppressFullCharge {
+			if !d.conf.NoDrain() && !d.conf.SuppressFullCharge() {
 				message = "Both charging options were turned off. " + message
 			}
 		default:

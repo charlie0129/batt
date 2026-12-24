@@ -518,8 +518,7 @@ func (d *Daemon) getBatteryInfo(w http.ResponseWriter, r *http.Request) {
 		if active, err := d.battery.FullChargeOverride(); err == nil {
 			resp.ChargingToFullOverride = &active
 			if active {
-				status := d.getNoDrainStatus()
-				resp.FullChargeSuppression = status.SuppressFullCharge && status.Phase == noDrainActive
+				resp.FullChargeSuppression = d.chargePolicySnapshot().applied.SuppressFullCharge
 			}
 		} else {
 			slog.Debug("Full-charge override state unavailable", "error", err)

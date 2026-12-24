@@ -116,7 +116,7 @@ The setting applies when you enable it, change the limit, disable it, start or f
 
 ### Full-charge suppression (experimental)
 
-On macOS 27 in native mode, `sudo batt full-charge-suppression enable` asks macOS to skip automatic full charges. Use `sudo batt full-charge-suppression disable` to allow them. This works independently of no-drain and can restart `powerd` under the same conditions. Check `batt status` to see whether charging has stopped.
+On macOS 27 in native mode, run `sudo batt full-charge-suppression enable` to skip automatic full charges independently of no-drain. Use `disable` to allow them again. Changes may restart `powerd`. Check `batt status` to see whether charging has stopped.
 
 These advanced features are not for most users. Using the default setting for these options should work the best.
 

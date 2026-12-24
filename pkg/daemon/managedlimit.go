@@ -60,12 +60,12 @@ func (d *Daemon) ensureNativeChargeLimit(upper int) (bool, error) {
 		upper = snapped
 	}
 	if caps.NativeExactTargets && (d.conf.NoDrain() || d.conf.SuppressFullCharge()) {
-		return d.ensureNoDrainLimit(upper)
+		return d.ensureChargePolicy(upper)
 	}
 	var policyErr error
 	if caps.NativeExactTargets {
-		if err := d.releaseNoDrainLimit(); err != nil {
-			if isNoDrainDeferred(err) {
+		if err := d.releaseChargePolicy(); err != nil {
+			if isChargePolicyDeferred(err) {
 				// Keep the old ceiling until powerd can be restarted safely.
 				return false, err
 			}
@@ -73,7 +73,7 @@ func (d *Daemon) ensureNativeChargeLimit(upper int) (bool, error) {
 			// Log the problem and use PowerUIAgent rather than guessing at the
 			// contents of powerd's private preferences.
 			policyErr = err
-			slog.Error("could not remove the no-drain policy; using regular native control", "error", err)
+			slog.Error("could not remove the charge policy; using regular native control", "error", err)
 		}
 	}
 	if upper >= 100 {
@@ -81,7 +81,7 @@ func (d *Daemon) ensureNativeChargeLimit(upper int) (bool, error) {
 		if err != nil {
 			return changed, err
 		}
-		return changed, noDrainFallbackError(policyErr)
+		return changed, chargePolicyFallbackError(policyErr)
 	}
 
 	current, enabled, err := d.native.Limit()
@@ -89,12 +89,12 @@ func (d *Daemon) ensureNativeChargeLimit(upper int) (bool, error) {
 		return false, err
 	}
 	if enabled && current == upper {
-		return false, noDrainFallbackError(policyErr)
+		return false, chargePolicyFallbackError(policyErr)
 	}
 	if err := d.native.SetLimit(upper); err != nil {
 		return false, err
 	}
-	return true, noDrainFallbackError(policyErr)
+	return true, chargePolicyFallbackError(policyErr)
 }
 
 // nativeLimitOnBatteryNotice explains a native limit that macOS has accepted
@@ -125,8 +125,8 @@ func (d *Daemon) pendingNativeLimitNotice(limit int) string {
 func (d *Daemon) ensureNativeChargeLimitDisabled() (bool, error) {
 	var policyErr error
 	if d.native.SupportsExactTargets() {
-		if err := d.releaseNoDrainLimit(); err != nil {
-			if isNoDrainDeferred(err) {
+		if err := d.releaseChargePolicy(); err != nil {
+			if isChargePolicyDeferred(err) {
 				return false, err
 			}
 			policyErr = err
@@ -137,14 +137,14 @@ func (d *Daemon) ensureNativeChargeLimitDisabled() (bool, error) {
 		return false, err
 	}
 	if !enabled && !d.native.SupportsExactTargets() {
-		return false, noDrainFallbackError(policyErr)
+		return false, chargePolicyFallbackError(policyErr)
 	}
 	// The agent can say disabled while powerd still has its registration.
 	// The client checks that independently and makes clean releases no-ops.
 	if err := d.native.Disable(); err != nil {
 		return enabled, err
 	}
-	return enabled, noDrainFallbackError(policyErr)
+	return enabled, chargePolicyFallbackError(policyErr)
 }
 
 // resetChargeControl restores the platform's default charging behavior. It is
