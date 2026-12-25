@@ -218,11 +218,7 @@ func NewStatusCommand() *cobra.Command {
 					cmd.Println("  Charge limit active: " + bool2Text(cfg.UpperLimit() < 100 && !data.batteryInfo.FullChargeOverrideActive()))
 					cmd.Println("    batt sets the limit built into macOS (System Settings -> Battery -> Charge Limit). macOS decides when to charge and retains the limit during sleep.")
 				}
-				if cfg.UpperLimit() < 100 && data.batteryInfo.FullChargeOverrideActive() {
-					notice := powerinfo.FullChargeOverrideNotice
-					if data.batteryInfo.FullChargeOverrideAtFull(data.currentCharge) {
-						notice = powerinfo.FullChargeOverrideAtFullNotice
-					}
+				if notice := data.batteryInfo.OverrideNotice(data.currentCharge); cfg.UpperLimit() < 100 && notice != "" {
 					cmd.Println("  Notice: " + notice)
 				} else if cfg.UpperLimit() < 100 && data.batteryInfo.ChargeLimitPendingActive() {
 					cmd.Println("  Notice: " + powerinfo.ChargeLimitPendingNotice)
@@ -337,19 +333,18 @@ func NewStatusCommand() *cobra.Command {
 			cmd.Printf("  Allow non-root users to access the daemon: %s\n", bool2Text(cfg.AllowNonRootAccess()))
 			if data.noDrain != nil && data.capabilities.NativeExactTargets {
 				label := "disabled"
-				switch data.noDrain.Phase {
-				case "active":
-					label = "active (wall power above the limit)"
-				case "waiting":
-					label = "waiting for other apps' sleep prevention"
-				case "error":
-					label = "unavailable; regular native limit restored"
-				case "off":
-					if data.noDrain.Enabled {
-						label = "enabled"
+				if data.noDrain.Enabled {
+					label = "enabled"
+					if data.noDrain.Phase == "active" {
+						label = "active (wall power above the limit)"
 					}
 				}
 				cmd.Printf("  No-drain (powerd): %s\n", bold("%s", label))
+				suppression := "disabled"
+				if data.noDrain.SuppressFullCharge {
+					suppression = "enabled"
+				}
+				cmd.Printf("  Full-charge suppression: %s\n", bold("%s", suppression))
 				if data.noDrain.Message != "" && data.noDrain.Phase != "active" {
 					cmd.Printf("    %s\n", data.noDrain.Message)
 				}

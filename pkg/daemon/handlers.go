@@ -517,6 +517,9 @@ func (d *Daemon) getBatteryInfo(w http.ResponseWriter, r *http.Request) {
 	if d.getCapabilities().ChargeControlMode == compatibility.ChargeControlNative {
 		if active, err := d.battery.FullChargeOverride(); err == nil {
 			resp.ChargingToFullOverride = &active
+			if active {
+				resp.FullChargeSuppression = d.chargePolicySnapshot().applied.SuppressFullCharge
+			}
 		} else {
 			slog.Debug("Full-charge override state unavailable", "error", err)
 		}

@@ -149,7 +149,7 @@ func TestStatusNativeLimitNotices(t *testing.T) {
 		case "/telemetry":
 			response = struct{}{}
 		case "/no-drain":
-			response = client.NoDrainStatus{}
+			response = client.NoDrainStatus{SuppressFullCharge: cfg.SuppressFullCharge()}
 		default:
 			t.Errorf("unexpected status request: %s", r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
@@ -171,17 +171,19 @@ func TestStatusNativeLimitNotices(t *testing.T) {
 	t.Cleanup(func() { apiClient = previousClient })
 
 	for _, tt := range []struct {
-		name          string
-		flag          *bool
-		pending       *bool
-		full          bool
-		charge        int
-		exact         bool
-		limit         int
-		notice        bool
-		waiting       bool
-		pendingNotice bool
+		name           string
+		flag           *bool
+		pending        *bool
+		full           bool
+		charge         int
+		exact          bool
+		limit          int
+		notice         bool
+		waiting        bool
+		idle, suppress bool
+		pendingNotice  bool
 	}{
+		{name: "override flag while idle", flag: ptr.To(true), limit: 70, charge: 93, exact: true, idle: true, suppress: true},
 		{name: "native slider override", flag: ptr.To(true), limit: 80, notice: true},
 		{name: "native exact override", flag: ptr.To(true), exact: true, limit: 80, notice: true},
 		{name: "override remains after full charge", flag: ptr.To(true), full: true, charge: 100, limit: 80, notice: true, waiting: true},
@@ -203,10 +205,14 @@ func TestStatusNativeLimitNotices(t *testing.T) {
 			}
 			battery.ChargingToFullOverride = tt.flag
 			battery.ChargeLimitPending = tt.pending
+			if tt.idle {
+				battery.State = powerinfo.Discharging
+			}
 			if tt.full {
 				battery.State = powerinfo.Full
 			}
 			cfg = statusConfig(tt.limit, 2, 0)
+			cfg.SetSuppressFullCharge(tt.suppress)
 			caps = compatibility.Capabilities{ChargeControlMode: compatibility.ChargeControlNative, NativeExactTargets: tt.exact}
 			cmd := NewStatusCommand()
 			var output bytes.Buffer
@@ -214,10 +220,20 @@ func TestStatusNativeLimitNotices(t *testing.T) {
 			if err := cmd.RunE(cmd, nil); err != nil {
 				t.Fatal(err)
 			}
+			if tt.exact {
+				want := "disabled"
+				if tt.suppress {
+					want = "enabled"
+				}
+				if !strings.Contains(output.String(), "  Full-charge suppression: "+want+"\n") {
+					t.Fatalf("missing suppression status: %s", output.String())
+				}
+			}
 			for _, notice := range []struct {
 				text string
 				want bool
 			}{
+				{powerinfo.FullChargeOverrideIdleNotice, tt.idle},
 				{powerinfo.FullChargeOverrideNotice, tt.notice && !tt.waiting},
 				{powerinfo.FullChargeOverrideAtFullNotice, tt.notice && tt.waiting},
 				{powerinfo.ChargeLimitPendingNotice, tt.pendingNotice},

@@ -621,16 +621,17 @@ type fakeNativeLimit struct {
 	disables   int
 	// deferRegistration leaves new targets pending, as macOS does while the
 	// battery charges. pending is the target it has yet to apply.
-	deferRegistration bool
-	pending           int
-	noDrainLimit      int
-	noDrainEnabled    bool
-	noDrainSets       []int
-	noDrainDisables   int
-	noDrainErr        error
-	noDrainSetErr     error
-	noDrainReloads    int
-	noDrainReloadErr  error
+	deferRegistration     bool
+	pending               int
+	chargePolicyLimit     int
+	policyFlags           powerui.PolicyFlags
+	chargePolicyEnabled   bool
+	chargePolicySets      []int
+	chargePolicyDisables  int
+	chargePolicyErr       error
+	chargePolicySetErr    error
+	chargePolicyReloads   int
+	chargePolicyReloadErr error
 }
 
 func (f *fakeNativeLimit) Supported() bool            { return f.supported }
@@ -689,45 +690,49 @@ func (f *fakeNativeLimit) Disable() error {
 	return nil
 }
 
-func (f *fakeNativeLimit) NoDrainLimit() (int, bool, error) {
-	if f.noDrainErr != nil {
-		return 100, false, f.noDrainErr
+func (f *fakeNativeLimit) NoDrainLimit(flags powerui.PolicyFlags) (int, bool, error) {
+	if f.chargePolicyErr != nil {
+		return 100, false, f.chargePolicyErr
 	}
 	if !f.exact {
 		return 100, false, powerui.ErrNoDrainUnsupported
 	}
-	if !f.noDrainEnabled {
+	if !f.chargePolicyEnabled {
 		return 100, false, nil
 	}
-	return f.noDrainLimit, true, nil
+	if f.policyFlags != flags {
+		return 0, true, nil
+	}
+	return f.chargePolicyLimit, true, nil
 }
 
-func (f *fakeNativeLimit) SetNoDrainLimit(limit int) error {
-	if f.noDrainErr != nil {
-		return f.noDrainErr
+func (f *fakeNativeLimit) SetNoDrainLimit(limit int, flags powerui.PolicyFlags) error {
+	if f.chargePolicyErr != nil {
+		return f.chargePolicyErr
 	}
-	if f.noDrainSetErr != nil {
-		return f.noDrainSetErr
+	if f.chargePolicySetErr != nil {
+		return f.chargePolicySetErr
 	}
-	f.noDrainSets = append(f.noDrainSets, limit)
+	f.policyFlags = flags
+	f.chargePolicySets = append(f.chargePolicySets, limit)
 	// The real controller disables PowerUIAgent before saving powerd's policy.
 	_ = f.Disable()
-	f.noDrainLimit, f.noDrainEnabled = limit, true
-	return f.noDrainReloadErr
+	f.chargePolicyLimit, f.chargePolicyEnabled = limit, true
+	return f.chargePolicyReloadErr
 }
 
 func (f *fakeNativeLimit) DisableNoDrain() error {
-	if f.noDrainErr != nil {
-		return f.noDrainErr
+	if f.chargePolicyErr != nil {
+		return f.chargePolicyErr
 	}
-	f.noDrainDisables++
-	f.noDrainLimit, f.noDrainEnabled = 100, false
-	return f.noDrainReloadErr
+	f.chargePolicyDisables++
+	f.chargePolicyLimit, f.chargePolicyEnabled = 100, false
+	return f.chargePolicyReloadErr
 }
 
 func (f *fakeNativeLimit) ReloadNoDrain() error {
-	f.noDrainReloads++
-	return f.noDrainReloadErr
+	f.chargePolicyReloads++
+	return f.chargePolicyReloadErr
 }
 
 // sliderNative is a macOS 26-style native backend offering slider values only.
@@ -759,6 +764,7 @@ type memConfigState struct {
 	allowNonRootAccess           bool
 	adapterMode                  bool
 	noDrain                      bool
+	suppressFullCharge           bool
 	magSafe                      config.ControlMagSafeMode
 	calibrationThreshold         int
 	calibrationHoldMinutes       int
@@ -858,6 +864,12 @@ func (m *memConfig) NoDrain() bool {
 	return m.noDrain
 }
 
+func (m *memConfig) SuppressFullCharge() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.suppressFullCharge
+}
+
 func (m *memConfig) ControlMagSafeLED() config.ControlMagSafeMode {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -925,6 +937,10 @@ func (m *memConfig) SetAllowNonRootAccess(b bool) {
 }
 func (m *memConfig) SetAdapterMode(b bool) { m.set(func(s *memConfigState) { s.adapterMode = b }) }
 func (m *memConfig) SetNoDrain(b bool)     { m.set(func(s *memConfigState) { s.noDrain = b }) }
+
+func (m *memConfig) SetSuppressFullCharge(b bool) {
+	m.set(func(s *memConfigState) { s.suppressFullCharge = b })
+}
 func (m *memConfig) SetControlMagSafeLED(mode config.ControlMagSafeMode) {
 	m.set(func(s *memConfigState) { s.magSafe = mode })
 }

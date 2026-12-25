@@ -466,7 +466,7 @@ func (d *Daemon) maintainLoopInner(ignoreMissedLoops bool) bool {
 func (d *Daemon) maintainManagedChargeLimit() bool {
 	// Only the configured-limit path at the end can leave a target pending.
 	wasPending := int(d.pendingNativeLimit.Swap(0))
-	previousNoDrain := d.getNoDrainStatus()
+	previousPolicy := d.chargePolicySnapshot()
 	if d.calibrationNeedsMaintainLoop() {
 		batteryCharge, err := d.smc.GetBatteryCharge()
 		if err != nil {
@@ -486,7 +486,7 @@ func (d *Daemon) maintainManagedChargeLimit() bool {
 	upper := d.conf.UpperLimit()
 	if upper >= 100 {
 		changed, err := d.ensureManagedChargeLimitDisabled()
-		if handled, ok := d.noDrainMaintenanceResult(err, upper, previousNoDrain); handled {
+		if handled, ok := d.chargePolicyMaintenanceResult(err, upper, previousPolicy); handled {
 			d.maintainedChargingInProgress = false
 			return ok
 		}
@@ -503,7 +503,7 @@ func (d *Daemon) maintainManagedChargeLimit() bool {
 
 	lower := d.conf.LowerLimit()
 	changed, err := d.ensureManagedChargeLimit(lower, upper)
-	if handled, ok := d.noDrainMaintenanceResult(err, upper, previousNoDrain); handled {
+	if handled, ok := d.chargePolicyMaintenanceResult(err, upper, previousPolicy); handled {
 		d.maintainedChargingInProgress = false
 		return ok
 	}
@@ -544,7 +544,7 @@ func (d *Daemon) maintainManagedChargeOnce(target int) bool {
 		return false
 	}
 
-	previousNoDrain := d.getNoDrainStatus()
+	previousPolicy := d.chargePolicySnapshot()
 	var changed bool
 	var err error
 	if target >= 100 {
@@ -552,7 +552,7 @@ func (d *Daemon) maintainManagedChargeOnce(target int) bool {
 	} else {
 		changed, err = d.ensureManagedChargeLimit(target-1, target)
 	}
-	if handled, ok := d.noDrainMaintenanceResult(err, target, previousNoDrain); handled {
+	if handled, ok := d.chargePolicyMaintenanceResult(err, target, previousPolicy); handled {
 		return ok
 	}
 	if err != nil {

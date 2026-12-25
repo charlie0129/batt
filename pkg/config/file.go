@@ -122,6 +122,7 @@ type RawFileConfig struct {
 	AllowNonRootAccess      *bool               `json:"allowNonRootAccess,omitempty"`
 	AdapterMode             *bool               `json:"adapterMode,omitempty"`
 	NoDrain                 *bool               `json:"noDrain,omitempty"`
+	SuppressFullCharge      bool                `json:"suppressFullCharge,omitempty"`
 	LowerLimitDelta         *int                `json:"lowerLimitDelta,omitempty"`
 	ControlMagSafeLED       *ControlMagSafeMode `json:"controlMagSafeLED,omitempty"`
 
@@ -152,6 +153,7 @@ func NewRawFileConfigFromConfig(c Config) (*RawFileConfig, error) {
 		AllowNonRootAccess:           ptr.To(c.AllowNonRootAccess()),
 		AdapterMode:                  ptr.To(c.AdapterMode()),
 		NoDrain:                      ptr.To(c.NoDrain()),
+		SuppressFullCharge:           c.SuppressFullCharge(),
 		LowerLimitDelta:              ptr.To(c.UpperLimit() - c.LowerLimit()),
 		ControlMagSafeLED:            ptr.To(c.ControlMagSafeLED()),
 		Cron:                         ptr.To(c.Cron()),
@@ -307,6 +309,12 @@ func (f *File) NoDrain() bool {
 		return *f.c.NoDrain
 	}
 	return *defaultFileConfig.NoDrain
+}
+
+func (f *File) SuppressFullCharge() bool {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	return f.c.SuppressFullCharge
 }
 
 func (f *File) ControlMagSafeLED() ControlMagSafeMode {
@@ -484,6 +492,12 @@ func (f *File) SetNoDrain(b bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.c.NoDrain = &b
+}
+
+func (f *File) SetSuppressFullCharge(b bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.c.SuppressFullCharge = b
 }
 
 func (f *File) SetControlMagSafeLED(mode ControlMagSafeMode) {
@@ -794,5 +808,6 @@ func (f *File) LogValue() slog.Value {
 		slog.Bool("allowNonRootAccess", f.AllowNonRootAccess()),
 		slog.String("controlMagsafeLed", string(f.ControlMagSafeLED())),
 		slog.Bool("noDrain", f.NoDrain()),
+		slog.Bool("suppressFullCharge", f.SuppressFullCharge()),
 	)
 }

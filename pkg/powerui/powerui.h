@@ -1,4 +1,5 @@
 #pragma once
+#include <stdbool.h>
 
 // Bridge to PowerUI.framework's PowerUISmartChargeClient, which talks to
 // PowerUIAgent (com.apple.powerui.smartChargeManager) over XPC. This is the
@@ -28,13 +29,14 @@ int batt_powerui_write_preferences(int limit, char **err);
 // Read powerd's full-charge override without changing charging policy.
 int batt_powerui_full_charge_override(int *active, char **err);
 
-// The no-drain ceiling is powerd's persistent charge policy, rather than
-// PowerUIAgent's manual limit. It is available only to the root daemon on
-// macOS 27. Setting it may restart powerd; callers must check for foreign
-// sleep assertions first. A limit of 100 removes batt's policy. Reading and
-// writing preserve every other policy and reject unknown archive fields.
-int batt_powerui_get_policy(int *limit, int *enabled, char **err);
-int batt_powerui_set_policy(int limit, char **err);
+// Only batt's policy is changed. Check sleep assertions before writes,
+// which may restart powerd. A limit of 100 removes the policy.
+typedef struct {
+    bool drain;
+    bool suppress;
+} BattPolicyFlags;
+int batt_powerui_get_policy(BattPolicyFlags flags, int *limit, int *enabled, char **err);
+int batt_powerui_set_policy(BattPolicyFlags flags, int limit, char **err);
 
 // Reload a previously saved policy. The assertion check is repeated here,
 // immediately before powerd is signalled, including for cleanup and retries.

@@ -30,13 +30,10 @@ type Controller interface {
 	// call. Slider-only backends verify through their setter.
 	SetLimit(limit int) error
 	Disable() error
-	// NoDrainLimit reads batt's saved no-drain ceiling. enabled describes
-	// the saved policy, not physical charging current.
-	NoDrainLimit() (limit int, enabled bool, err error)
-	// SetNoDrainLimit disables PowerUIAgent's competing limit and saves a
-	// no-drain ceiling. It may restart powerd. The daemon checks for other
-	// applications' sleep assertions immediately before calling it.
-	SetNoDrainLimit(limit int) error
+	// A zero limit with enabled=true means a policy exists but needs replacement.
+	NoDrainLimit(flags PolicyFlags) (limit int, enabled bool, err error)
+	// Check sleep assertions before changing the policy. Writes may restart powerd.
+	SetNoDrainLimit(limit int, flags PolicyFlags) error
 	// DisableNoDrain removes batt's ceiling and may restart powerd.
 	DisableNoDrain() error
 	// ReloadNoDrain retries a saved policy reload after a deferred or
@@ -46,7 +43,7 @@ type Controller interface {
 
 // ErrNoDrainUnsupported reports that this PowerUI backend does not expose
 // powerd's exact no-drain policy (before macOS 27, or without root).
-var ErrNoDrainUnsupported = errors.New("native no-drain charging requires the root batt daemon on macOS 27")
+var ErrNoDrainUnsupported = errors.New("custom native charging requires the root batt daemon on macOS 27")
 
 // ErrRestartDeferred means a policy was saved but powerd was not signalled
 // because an application holds a sleep assertion (or assertions cannot be read).
@@ -64,11 +61,17 @@ var ErrReloadPending = errors.New("powerd policy reload is not confirmed")
 // Mac is connected to power again. Another reload changes neither.
 var ErrRegistrationPending = errors.New("macOS has accepted the target but not applied it yet")
 
+// PolicyFlags controls independent behaviors of a native powerd ceiling.
+type PolicyFlags struct {
+	Drain              bool
+	SuppressFullCharge bool
+}
+
 // The client chooses the preference path or the slider API. Tests replace
 // these operations without calling Apple services or changing preferences.
 type policyOperations interface {
-	Policy() (int, bool, error)
-	SetPolicy(int) error
+	Policy(flags PolicyFlags) (int, bool, error)
+	SetPolicy(int, PolicyFlags) error
 	ReloadPolicy() error
 }
 
@@ -331,19 +334,19 @@ func (c *Client) noDrainAPI() (policyOperations, error) {
 	return api, nil
 }
 
-func (c *Client) NoDrainLimit() (int, bool, error) {
+func (c *Client) NoDrainLimit(flags PolicyFlags) (int, bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	api, err := c.noDrainAPI()
 	if err != nil {
 		return 100, false, err
 	}
-	return api.Policy()
+	return api.Policy(flags)
 }
 
-func (c *Client) SetNoDrainLimit(limit int) error {
+func (c *Client) SetNoDrainLimit(limit int, flags PolicyFlags) error {
 	if limit < 10 || limit >= 100 {
-		return fmt.Errorf("invalid no-drain charge limit %d: expected 10 through 99", limit)
+		return fmt.Errorf("invalid powerd charge limit %d: expected 10 through 99", limit)
 	}
 	c.mu.Lock()
 	api, err := c.noDrainAPI()
@@ -353,7 +356,7 @@ func (c *Client) SetNoDrainLimit(limit int) error {
 		err = c.disable()
 	}
 	if err == nil {
-		err = api.SetPolicy(limit)
+		err = api.SetPolicy(limit, flags)
 	}
 	c.mu.Unlock()
 	if err == nil {
@@ -370,14 +373,14 @@ func (c *Client) SetNoDrainLimit(limit int) error {
 	var cleanupErr error
 	if api != nil {
 		c.mu.Lock()
-		cleanupErr = api.SetPolicy(100)
+		cleanupErr = api.SetPolicy(100, PolicyFlags{})
 		c.mu.Unlock()
 	}
 	if cleanupErr != nil {
-		return errors.Join(fmt.Errorf("apply no-drain charge limit: %w", err), cleanupErr)
+		return errors.Join(fmt.Errorf("apply powerd charge limit: %w", err), cleanupErr)
 	}
 	restoreErr := c.SetLimit(limit)
-	return errors.Join(fmt.Errorf("apply no-drain charge limit: %w", err), restoreErr)
+	return errors.Join(fmt.Errorf("apply powerd charge limit: %w", err), restoreErr)
 }
 
 func (c *Client) DisableNoDrain() error {
@@ -387,7 +390,7 @@ func (c *Client) DisableNoDrain() error {
 	if err != nil {
 		return err
 	}
-	return api.SetPolicy(100)
+	return api.SetPolicy(100, PolicyFlags{})
 }
 
 func (c *Client) ReloadNoDrain() error {

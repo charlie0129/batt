@@ -327,22 +327,26 @@ func (c *menuController) updateNativeLimitNotice(batteryInfo *powerinfo.Battery)
 	}
 }
 
-// nativeLimitNotice explains why macOS is not enforcing the configured native
-// limit right now, if it is not.
 func nativeLimitNotice(mode compatibility.ChargeControlMode, upperLimit, currentCharge int, batteryInfo *powerinfo.Battery) (title, tooltip string, visible bool) {
 	if mode != compatibility.ChargeControlNative || upperLimit >= 100 {
 		return "", "", false
 	}
-	switch {
-	case batteryInfo.FullChargeOverrideAtFull(currentCharge):
-		return tr("Battery full; waiting for macOS"), tr(powerinfo.FullChargeOverrideAtFullNotice), true
-	case batteryInfo.FullChargeOverrideActive():
+	switch notice := batteryInfo.OverrideNotice(currentCharge); notice {
+	case powerinfo.SuppressionChargingNotice:
+		return tr("Suppression enabled, still charging"), tr(notice), true
+	case powerinfo.SuppressionIdleNotice:
+		return tr("Suppression enabled, not charging"), tr(notice), true
+	case powerinfo.FullChargeOverrideAtFullNotice:
+		return tr("Battery full; waiting for macOS"), tr(notice), true
+	case powerinfo.FullChargeOverrideIdleNotice:
+		return tr("Full charge requested, not charging"), tr(notice), true
+	case powerinfo.FullChargeOverrideNotice:
 		return tr("Limit paused by macOS"), tr(fullChargeOverrideTooltip), true
-	case batteryInfo.ChargeLimitPendingActive():
-		return tr("Waiting for macOS to apply limit"), tr(powerinfo.ChargeLimitPendingNotice), true
-	default:
-		return "", "", false
 	}
+	if batteryInfo.ChargeLimitPendingActive() {
+		return tr("Waiting for macOS to apply limit"), tr(powerinfo.ChargeLimitPendingNotice), true
+	}
+	return "", "", false
 }
 
 func canShowPreventSleepOnAdapterDisable(installed bool, capabilities compatibility.Capabilities, needsUpgrade bool) bool {

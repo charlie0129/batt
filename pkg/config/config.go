@@ -15,6 +15,7 @@ type Config interface {
 	AllowNonRootAccess() bool
 	AdapterMode() bool
 	NoDrain() bool
+	SuppressFullCharge() bool
 	ControlMagSafeLED() ControlMagSafeMode
 	CalibrationDischargeThreshold() int
 	CalibrationHoldDurationMinutes() int
@@ -33,6 +34,7 @@ type Config interface {
 	SetAllowNonRootAccess(bool)
 	SetAdapterMode(bool)
 	SetNoDrain(bool)
+	SetSuppressFullCharge(bool)
 	SetControlMagSafeLED(ControlMagSafeMode)
 	SetCron(string)
 	SetCalibrationDischargeThreshold(int)

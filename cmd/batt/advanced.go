@@ -43,11 +43,19 @@ func NewNoDrainCommand() *cobra.Command {
 		"Keep wall power above the native charge limit (macOS 27, experimental)",
 		`Keep the battery from draining while it is above the native charge limit on macOS 27.
 
-This is opt-in and experimental. batt writes powerd's no-drain charge policy and must restart powerd when the policy changes. A powerd restart drops sleep assertions owned by other applications, including caffeinate. batt defers each restart until those assertions are gone and uses the regular native limit meanwhile. The setting is not available in adapter or firmware-managed modes.
-
-macOS may still charge to 100% for battery maintenance. While no-drain is enabled, batt does not provide a lower-limit hysteresis band.`,
+Changing the policy restarts powerd. batt waits for sleep assertions such as caffeinate to end.
+Native mode has no lower limit. Use batt full-charge-suppression enable to skip automatic full charges.`,
 		func() (string, error) { return apiClient.SetNoDrain(true) },
 		func() (string, error) { return apiClient.SetNoDrain(false) },
+	)
+}
+
+func NewFullChargeSuppressionCommand() *cobra.Command {
+	return newEnableDisableCommand(
+		"full-charge-suppression", "full-charge suppression (experimental)",
+		"Skip automatic full charges on macOS 27 in native mode. Changes may restart powerd.",
+		func() (string, error) { return apiClient.SetFullChargeSuppression(true) },
+		func() (string, error) { return apiClient.SetFullChargeSuppression(false) },
 	)
 }
 
