@@ -384,3 +384,59 @@ func TestScheduledCalibrationPreCheck(t *testing.T) {
 	}
 	_ = compatibility.FeatureCalibration
 }
+
+func TestCalibrationChargePhaseAdvancesWhenFullyChargedBelow100(t *testing.T) {
+	// With hardwarePercentage enabled, a fully charged Mac can stop charging
+	// with a raw capacity ratio below 100% (e.g. 4994/5156 = 97%). Calibration
+	// must advance to PhaseHold once FullyCharged is reported.
+	conf := calibrationConf(100, 98)
+	conf.SetHardwarePercentage(true)
+	f := newFixture(t, firmwareLegacy, withConfig(conf), withCharge(100), withCharging(true), withAdapter(true))
+	f.setCalibration(&calibration.State{
+		Phase:              calibration.PhaseCharge,
+		HoldMinutes:        10,
+		SnapshotUpperLimit: 80,
+		SnapshotLowerLimit: 78,
+		SnapshotMaintain:   true,
+		SnapshotAdapterOn:  true,
+	})
+
+	// Still charging at 97% raw: must remain in PhaseCharge.
+	f.battery.snapshot = BatterySnapshot{
+		Charging:        true,
+		FullyCharged:    false,
+		CurrentCapacity: 4994,
+		MaxCapacity:     5156,
+	}
+	if !f.d.maintainLoopForced() {
+		t.Fatal("maintainLoopForced failed")
+	}
+	if f.phase() != calibration.PhaseCharge {
+		t.Fatalf("phase = %s, want %s while not yet fully charged", f.phase(), calibration.PhaseCharge)
+	}
+
+	// Snapshot errors must not falsely advance PhaseCharge.
+	f.battery.setErr(errors.New("iokit unavailable"))
+	f.d.applyCalibrationWithinLoop(97)
+	if f.phase() != calibration.PhaseCharge {
+		t.Fatalf("phase = %s, want %s on snapshot error", f.phase(), calibration.PhaseCharge)
+	}
+	f.battery.setErr(nil)
+
+	// FullyCharged=true with 97% raw: must advance to PhaseHold.
+	f.battery.snapshot = BatterySnapshot{
+		Charging:        false,
+		FullyCharged:    true,
+		CurrentCapacity: 4994,
+		MaxCapacity:     5156,
+	}
+	if !f.d.maintainLoopForced() {
+		t.Fatal("maintainLoopForced failed")
+	}
+	if f.phase() != calibration.PhaseHold {
+		t.Fatalf("phase = %s, want %s when FullyCharged is true", f.phase(), calibration.PhaseHold)
+	}
+	if f.calibration().HoldEndTime.IsZero() {
+		t.Fatal("HoldEndTime should be set")
+	}
+}

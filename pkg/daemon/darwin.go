@@ -73,11 +73,11 @@ func (darwinBatteryInfo) FullChargeOverride() (bool, error) {
 
 // fillMissingCapacities fills in the capacities missing from the top level of
 // the AppleSmartBattery entry. macOS 27 keeps only percentages there and moved
-// DesignCapacity and AppleRawMaxCapacity into the entry's BatteryData
-// dictionary, which read returns. Earlier macOS versions report both at the
+// the design and raw capacities into the entry's BatteryData
+// dictionary, which read returns. Earlier macOS versions report all three at the
 // top level, so read is not called there.
 func fillMissingCapacities(b *smartBattery, read func() (batteryCapacities, error)) {
-	if b.DesignCapacity > 0 && b.MaxCapacity > 0 {
+	if b.DesignCapacity > 0 && b.MaxCapacity > 0 && b.CurrentCapacity > 0 {
 		return
 	}
 	c, err := read()
@@ -88,6 +88,9 @@ func fillMissingCapacities(b *smartBattery, read func() (batteryCapacities, erro
 	if b.DesignCapacity <= 0 {
 		b.DesignCapacity = c.Design
 	}
+	if b.CurrentCapacity <= 0 {
+		b.CurrentCapacity = c.Current
+	}
 	if b.MaxCapacity <= 0 {
 		b.MaxCapacity = c.Max
 	}
@@ -97,13 +100,14 @@ func fillMissingCapacities(b *smartBattery, read func() (batteryCapacities, erro
 // amperes.
 func (b smartBattery) snapshot() BatterySnapshot {
 	return BatterySnapshot{
-		Charging:       b.IsCharging,
-		FullyCharged:   b.FullyCharged,
-		Voltage:        float64(b.Voltage) / 1000,
-		Amperage:       float64(b.Amperage) / 1000,
-		CycleCount:     b.CycleCount,
-		DesignCapacity: b.DesignCapacity,
-		MaxCapacity:    b.MaxCapacity,
+		Charging:        b.IsCharging,
+		FullyCharged:    b.FullyCharged,
+		Voltage:         float64(b.Voltage) / 1000,
+		Amperage:        float64(b.Amperage) / 1000,
+		CycleCount:      b.CycleCount,
+		DesignCapacity:  b.DesignCapacity,
+		MaxCapacity:     b.MaxCapacity,
+		CurrentCapacity: b.CurrentCapacity,
 		// Power only flows from the adapter into the Mac. Ignore negative
 		// readings rather than report the adapter taking power.
 		InputVoltage:  float64(max(0, b.SystemVoltageIn)) / 1000,

@@ -284,7 +284,7 @@ func (d *Daemon) applyCalibrationWithinLoop(charge int) bool {
 			}
 		}
 	case calibration.PhaseCharge:
-		if charge >= 100 {
+		if charge >= 100 || d.batteryFullyCharged() {
 			slog.Info("charge phase complete. starting hold phase", "holdDuration", time.Duration(st.HoldMinutes)*time.Minute)
 			st.Phase = calibration.PhaseHold
 			st.HoldEndTime = time.Now().Add(time.Duration(st.HoldMinutes) * time.Minute)
@@ -526,7 +526,7 @@ func (d *Daemon) getCalibrationStatus() *calibration.Status {
 	d.calibrationMu.Lock()
 	defer d.calibrationMu.Unlock()
 	st := d.calibrationState
-	charge, _ := d.smc.GetBatteryCharge()
+	charge, _ := d.currentCharge()
 	if charge < 0 {
 		charge = 0
 	} else if charge > 100 {

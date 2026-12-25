@@ -99,6 +99,14 @@ Calibration status:
 
 ## Advanced
 
+### Hardware percentage
+
+By default, batt uses the smoothed percentage shown by macOS. In legacy and adapter modes, batt can instead divide the battery’s raw current capacity by its raw full capacity and round to the nearest percent. For example, 4994 mAh out of 5156 mAh gives 97% even when macOS shows 100%. Firmware and native modes enforce their own limits and cannot use this setting.
+
+Choose Advanced → Use Hardware Percentage or run `sudo batt hardware-percentage enable`. Run `sudo batt hardware-percentage disable` to switch back. You can also set `"hardwarePercentage": true` in the config file or send a JSON boolean to `PUT /hardware-percentage`.
+
+The daemon rejects requests to enable the setting if either raw capacity is unavailable. If a later reading fails or either capacity is zero, batt uses the SMC percentage for that reading. `batt status` labels readings from the fuel gauge.
+
 ### No-drain above the native limit (experimental)
 
 On macOS 27 native mode, macOS normally drains the battery toward the limit when the current charge is above it. If you want to keep that charge while plugged in, enable the opt-in no-drain policy:

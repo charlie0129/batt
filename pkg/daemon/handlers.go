@@ -102,7 +102,7 @@ func (d *Daemon) setLimit(w http.ResponseWriter, r *http.Request) {
 	slog.Info(fmt.Sprintf("set charging limit to %d", l))
 
 	var msg string
-	charge, err := d.smc.GetBatteryCharge()
+	charge, err := d.currentCharge()
 	switch {
 	case caps.ChargeControlMode == compatibility.ChargeControlNative:
 		msg = fmt.Sprintf("set charging limit to %d%%", l)
@@ -611,13 +611,17 @@ func (d *Daemon) setControlMagSafeLED(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *Daemon) getCurrentCharge(w http.ResponseWriter, r *http.Request) {
-	charge, err := d.smc.GetBatteryCharge()
+	charge, hardware, err := d.currentChargeWithSource()
 	if err != nil {
 		slog.Error("getCurrentCharge failed", "error", err)
 		d.fail(w, http.StatusInternalServerError, err)
 		return
 	}
 
+	if r.URL.Query().Get("source") == "true" {
+		writeJSON(w, http.StatusOK, map[string]any{"charge": charge, "hardware": hardware})
+		return
+	}
 	writeJSON(w, http.StatusOK, charge)
 }
 
@@ -844,7 +848,7 @@ func (d *Daemon) startChargeOnceRequest(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 
-	charge, err := d.smc.GetBatteryCharge()
+	charge, err := d.currentCharge()
 	if err != nil {
 		slog.Error("GetBatteryCharge failed", "error", err)
 		d.fail(w, http.StatusInternalServerError, err)
@@ -855,6 +859,9 @@ func (d *Daemon) startChargeOnceRequest(w http.ResponseWriter, r *http.Request, 
 	// maintain loop would end right away is refused instead of started.
 	if d.chargeOnceReachedTarget(target, charge) {
 		err := fmt.Errorf("battery is already at %d%%, so a one-time charge to %d%% would end immediately", charge, target)
+		if target >= 100 && charge < target {
+			err = fmt.Errorf("battery is already fully charged (%d%%), so a one-time charge to %d%% would end immediately", charge, target)
+		}
 		d.fail(w, http.StatusBadRequest, err)
 		return
 	}

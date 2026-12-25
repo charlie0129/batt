@@ -105,7 +105,8 @@ type BatterySnapshot struct {
 	// DesignCapacity is what the battery held when new, in mAh.
 	DesignCapacity int
 	// MaxCapacity is what the battery holds when full today, in mAh.
-	MaxCapacity int
+	MaxCapacity     int
+	CurrentCapacity int // mAh, AppleRawCurrentCapacity
 	// InputVoltage and InputAmperage are what the Mac draws from the power
 	// adapter, in volts and amperes.
 	InputVoltage  float64
@@ -147,4 +148,12 @@ type System struct {
 	Assertions  SleepAssertions
 	Notifier    SleepNotifier
 	Battery     BatteryInfo
+}
+
+// HardwareCharge returns the fuel gauge percentage when both raw capacities are available.
+func (s BatterySnapshot) HardwareCharge() (int, bool) {
+	if s.CurrentCapacity <= 0 || s.MaxCapacity <= 0 {
+		return 0, false
+	}
+	return int(min(100, math.Round(100*float64(s.CurrentCapacity)/float64(s.MaxCapacity)))), true
 }

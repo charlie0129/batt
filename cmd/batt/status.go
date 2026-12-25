@@ -15,16 +15,17 @@ import (
 )
 
 type statusData struct {
-	charging      bool
-	pluggedIn     bool
-	adapter       bool
-	currentCharge int
-	batteryInfo   *powerinfo.Battery
-	cycleCount    *int
-	calibration   *calibration.Status
-	config        *config.RawFileConfig
-	capabilities  compatibility.Capabilities
-	noDrain       *client.NoDrainStatus
+	charging       bool
+	pluggedIn      bool
+	adapter        bool
+	currentCharge  int
+	hardwareCharge bool
+	batteryInfo    *powerinfo.Battery
+	cycleCount     *int
+	calibration    *calibration.Status
+	config         *config.RawFileConfig
+	capabilities   compatibility.Capabilities
+	noDrain        *client.NoDrainStatus
 }
 
 // chargeTarget returns the percentage batt is charging the battery towards. A
@@ -125,11 +126,6 @@ func fetchStatusData() (*statusData, error) {
 		return nil, fmt.Errorf("failed to check if you are plugged in: %w", err)
 	}
 
-	currentCharge, err := apiClient.GetCurrentCharge()
-	if err != nil {
-		return nil, fmt.Errorf("failed to get current charge: %w", err)
-	}
-
 	bat, err := apiClient.GetBatteryInfo()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get battery info: %w", err)
@@ -138,6 +134,16 @@ func fetchStatusData() (*statusData, error) {
 	conf, err := apiClient.GetConfig()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get config: %w", err)
+	}
+	var currentCharge int
+	var hardware bool
+	if conf.HardwarePercentage != nil && *conf.HardwarePercentage {
+		currentCharge, hardware, err = apiClient.GetCurrentChargeWithSource()
+	} else {
+		currentCharge, err = apiClient.GetCurrentCharge()
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to get current charge: %w", err)
 	}
 	// Older daemons do not have this endpoint. Their status remains usable.
 	noDrain, _ := apiClient.GetNoDrain()
@@ -159,14 +165,15 @@ func fetchStatusData() (*statusData, error) {
 	}
 
 	data := &statusData{
-		charging:      charging,
-		pluggedIn:     pluggedIn,
-		adapter:       adapter,
-		currentCharge: currentCharge,
-		batteryInfo:   bat,
-		config:        conf,
-		capabilities:  capabilities,
-		noDrain:       noDrain,
+		charging:       charging,
+		pluggedIn:      pluggedIn,
+		adapter:        adapter,
+		currentCharge:  currentCharge,
+		hardwareCharge: hardware,
+		batteryInfo:    bat,
+		config:         conf,
+		capabilities:   capabilities,
+		noDrain:        noDrain,
 	}
 	if tr, err := apiClient.GetTelemetry(true, capabilities.Calibration); err == nil {
 		if tr.Power != nil {
@@ -253,7 +260,11 @@ func NewStatusCommand() *cobra.Command {
 			// Battery Info.
 			cmd.Println(bold("Battery status:"))
 
-			cmd.Printf("  Current charge: %s\n", bold("%d%%", data.currentCharge))
+			label := "Current charge"
+			if data.hardwareCharge {
+				label += " (hardware percentage)"
+			}
+			cmd.Printf("  %s: %s\n", label, bold("%d%%", data.currentCharge))
 
 			if ttl := computeTimeToLimit(data, cfg); ttl != nil {
 				target, _ := chargeTarget(cfg)
@@ -323,6 +334,9 @@ func NewStatusCommand() *cobra.Command {
 			}
 			if target := cfg.ChargeOnceTarget(); target > 0 {
 				cmd.Printf("  One-time charge: %s\n", bold("to %d%% (now %d%%)", target, data.currentCharge))
+			}
+			if data.capabilities.Supports(compatibility.FeatureHardwarePercentage) {
+				cmd.Printf("  Hardware percentage: %s\n", bool2Text(cfg.HardwarePercentage()))
 			}
 			if data.capabilities.SleepHooks {
 				cmd.Printf("  Prevent idle-sleep when charging: %s\n", bool2Text(cfg.PreventIdleSleep()))

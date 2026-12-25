@@ -852,3 +852,70 @@ func TestStartChargeOnceRejectsATargetAlreadyReached(t *testing.T) {
 		})
 	}
 }
+
+func TestChargeOnceFullCompletesAndRejectsWhenFullyChargedBelow100(t *testing.T) {
+	// With hardwarePercentage enabled, a fully charged Mac can stop charging
+	// with a raw capacity ratio below 100% (e.g. 4994/5156 = 97%). A one-time
+	// charge to full must complete once FullyCharged is true, and admission
+	// must refuse starting a new one on an already-full battery.
+	conf := chargeOnceConf(80, 78)
+	conf.SetHardwarePercentage(true)
+	f := newFixture(t, firmwareLegacy, withConfig(conf), withCharge(100), withCharging(false))
+
+	// Not yet fully charged at 97% raw: admission succeeds and completion waits.
+	f.battery.snapshot = BatterySnapshot{
+		Charging:        false,
+		FullyCharged:    false,
+		CurrentCapacity: 4994,
+		MaxCapacity:     5156,
+	}
+	f.mustServe(http.MethodPost, chargeOnceFullPath, "", http.StatusCreated)
+	if conf.ChargeOnceTarget() != 100 {
+		t.Fatalf("chargeOnceTarget = %d, want 100", conf.ChargeOnceTarget())
+	}
+	if f.d.completeChargeOnce() {
+		t.Fatal("completeChargeOnce() = true while FullyCharged is false")
+	}
+	if conf.ChargeOnceTarget() != 100 {
+		t.Fatalf("chargeOnceTarget = %d, want 100 while not fully charged", conf.ChargeOnceTarget())
+	}
+
+	// Battery reaches FullyCharged while raw ratio stays at 97%: the maintain
+	// loop stops forcing charge, completion clears the target and restores the
+	// 80% limit, and a new full-charge request is rejected.
+	f.battery.snapshot = BatterySnapshot{
+		Charging:        false,
+		FullyCharged:    true,
+		CurrentCapacity: 4994,
+		MaxCapacity:     5156,
+	}
+	if !f.d.maintainLoopForced() {
+		t.Fatal("maintainLoopForced failed")
+	}
+	if f.smc.chargingEnabled(t) {
+		t.Fatal("charging remained enabled when FullyCharged was true at 97% raw")
+	}
+	if !f.d.completeChargeOnce() {
+		t.Fatal("completeChargeOnce() = false, want true when FullyCharged is true")
+	}
+	if conf.ChargeOnceTarget() != 0 {
+		t.Fatalf("chargeOnceTarget = %d, want 0 after completion", conf.ChargeOnceTarget())
+	}
+
+	response := f.post(chargeOnceFullPath)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d; body: %s", response.Code, http.StatusBadRequest, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), "already fully charged (97%)") {
+		t.Fatalf("response does not explain the rejection: %s", response.Body.String())
+	}
+	if conf.ChargeOnceTarget() != 0 {
+		t.Fatalf("rejected request persisted chargeOnceTarget = %d", conf.ChargeOnceTarget())
+	}
+
+	// Snapshot errors must not falsely satisfy target 100% below 100%.
+	f.battery.setErr(errors.New("iokit unavailable"))
+	if f.d.chargeOnceReachedTarget(100, 97) {
+		t.Fatal("chargeOnceReachedTarget(100, 97) = true on snapshot error")
+	}
+}

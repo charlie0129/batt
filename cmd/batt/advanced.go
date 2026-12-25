@@ -158,3 +158,13 @@ func NewSetControlMagSafeLEDCommand() *cobra.Command {
 	cmd.AddCommand(enable, disable, alwaysOff)
 	return annotateCapability(cmd, compatibility.FeatureMagSafeLED)
 }
+
+func NewSetHardwarePercentageCommand() *cobra.Command {
+	return annotateCapability(newEnableDisableCommand(
+		"hardware-percentage",
+		"Use the battery fuel gauge percentage for charge limits",
+		"In legacy and adapter modes, compare limits against raw battery capacity. Fall back to the macOS percentage if the fuel gauge is unavailable.",
+		func() (string, error) { return apiClient.SetHardwarePercentage(true) },
+		func() (string, error) { return apiClient.SetHardwarePercentage(false) },
+	), compatibility.FeatureHardwarePercentage)
+}

@@ -159,6 +159,7 @@ func (c *menuController) refreshOnOpen() {
 	c.menu.setTitle(itemState, fmt.Sprintf(tr("State: %s"), tr(state)))
 
 	c.updateMagSafeChecks(conf.ControlMagSafeLED())
+	c.menu.setChecked(itemHardwarePercentage, conf.HardwarePercentage())
 	c.menu.setChecked(itemPreventIdleSleep, conf.PreventIdleSleep())
 	c.menu.setChecked(itemDisableChargingPreSleep, conf.DisableChargingPreSleep())
 	c.menu.setChecked(itemPreventSystemSleep, conf.PreventSystemSleep())
@@ -379,6 +380,7 @@ func (c *menuController) setCompatibility(installed bool, capabilities compatibi
 
 	c.menu.setHidden(itemAdvanced, !installed)
 	c.menu.setHidden(itemMagSafe, !usable || !capabilities.MagSafeLED)
+	c.menu.setHidden(itemHardwarePercentage, !usable || !capabilities.Supports(compatibility.FeatureHardwarePercentage))
 	c.menu.setHidden(itemPreventIdleSleep, !usable || !capabilities.SleepHooks)
 	c.menu.setHidden(itemDisableChargingPreSleep, !usable || !capabilities.SleepHooks)
 	c.menu.setHidden(itemPreventSystemSleep, !usable || !capabilities.SleepHooks)

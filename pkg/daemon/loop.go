@@ -468,7 +468,7 @@ func (d *Daemon) maintainManagedChargeLimit() bool {
 	wasPending := int(d.pendingNativeLimit.Swap(0))
 	previousNoDrain := d.getNoDrainStatus()
 	if d.calibrationNeedsMaintainLoop() {
-		batteryCharge, err := d.smc.GetBatteryCharge()
+		batteryCharge, err := d.currentCharge()
 		if err != nil {
 			slog.Error("GetBatteryCharge failed during calibration", "error", err)
 			return false
@@ -589,7 +589,7 @@ func (d *Daemon) maintainActiveCharging(ignoreMissedLoops bool) bool {
 	}
 
 	// Always get current battery charge to possibly drive calibration first.
-	batteryCharge, err := d.smc.GetBatteryCharge()
+	batteryCharge, err := d.currentCharge()
 	if err != nil {
 		slog.Error("GetBatteryCharge failed", "error", err)
 		return false
@@ -630,7 +630,7 @@ func (d *Daemon) maintainActiveCharging(ignoreMissedLoops bool) bool {
 	// its target. Passing the target as both bounds removes the hysteresis gap,
 	// so charging starts right away instead of waiting for the charge to fall
 	// below the lower limit, and stops exactly at the target.
-	if chargeOnceTarget > 0 && batteryCharge < chargeOnceTarget {
+	if chargeOnceTarget > 0 && !d.chargeOnceReachedTarget(chargeOnceTarget, batteryCharge) {
 		return d.handleChargingLogic(ignoreMissedLoops, isChargingEnabled, isPluggedIn, batteryCharge, chargeOnceTarget, chargeOnceTarget)
 	}
 

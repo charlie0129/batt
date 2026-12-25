@@ -139,6 +139,7 @@ func (d *Daemon) routes() http.Handler {
 	mux.HandleFunc("POST /charge-once/full", d.postChargeOnceToFull)
 	mux.HandleFunc("POST /charge-once/cancel", d.postCancelChargeOnce)
 	mux.HandleFunc("PUT /lower-limit-delta", d.setLowerLimitDelta)
+	mux.HandleFunc("PUT /hardware-percentage", d.setHardwarePercentage)
 	mux.HandleFunc("PUT /prevent-idle-sleep", d.setPreventIdleSleep)
 	mux.HandleFunc("PUT /disable-charging-pre-sleep", d.setDisableChargingPreSleep)
 	mux.HandleFunc("PUT /prevent-system-sleep", d.setPreventSystemSleep)

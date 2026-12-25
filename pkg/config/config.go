@@ -8,6 +8,7 @@ import (
 type Config interface {
 	UpperLimit() int
 	LowerLimit() int
+	HardwarePercentage() bool
 	PreventIdleSleep() bool
 	DisableChargingPreSleep() bool
 	PreventSystemSleep() bool
@@ -26,6 +27,7 @@ type Config interface {
 
 	SetUpperLimit(int)
 	SetLowerLimit(int)
+	SetHardwarePercentage(bool)
 	SetPreventIdleSleep(bool)
 	SetDisableChargingPreSleep(bool)
 	SetPreventSystemSleep(bool)
