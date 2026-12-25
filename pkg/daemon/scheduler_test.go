@@ -171,3 +171,38 @@ func TestSchedulerPreCheckFailure(t *testing.T) {
 	}
 
 }
+
+func TestSchedulerRestartsAfterStop(t *testing.T) {
+	taskCh := make(chan struct{}, 1)
+	s := NewScheduler(func() error {
+		taskCh <- struct{}{}
+		return nil
+	}, nil, nil, nil)
+
+	if err := s.Schedule("@every 1h"); err != nil {
+		t.Fatalf("Schedule returned error: %v", err)
+	}
+	s.Start()
+	s.Stop()
+	if _, running := s.Status(); running {
+		t.Fatalf("scheduler should not be running after Stop")
+	}
+
+	if err := s.Schedule("@every 1h"); err != nil {
+		t.Fatalf("Schedule returned error: %v", err)
+	}
+	s.mu.Lock()
+	s.nextRun = time.Now().Add(50 * time.Millisecond)
+	s.mu.Unlock()
+	s.Start()
+	defer s.Stop()
+
+	select {
+	case <-taskCh:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("task did not execute after restarting the scheduler")
+	}
+	if _, running := s.Status(); !running {
+		t.Fatalf("scheduler should be running after restart")
+	}
+}
