@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/charlie0129/batt/pkg/calibration"
@@ -618,7 +619,7 @@ func (d *Daemon) getCurrentCharge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if r.URL.Query().Get("source") == "true" {
+	if withSource, err := strconv.ParseBool(r.URL.Query().Get("source")); err == nil && withSource {
 		writeJSON(w, http.StatusOK, map[string]any{"charge": charge, "hardware": hardware})
 		return
 	}
@@ -848,18 +849,19 @@ func (d *Daemon) startChargeOnceRequest(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 
-	charge, err := d.currentCharge()
+	reading, err := d.currentChargeReading()
 	if err != nil {
 		slog.Error("GetBatteryCharge failed", "error", err)
 		d.fail(w, http.StatusInternalServerError, err)
 		return
 	}
+	charge := reading.charge
 
 	// Admission asks the same question completion does, so a charge the next
 	// maintain loop would end right away is refused instead of started.
-	if d.chargeOnceReachedTarget(target, charge) {
+	if d.chargeOnceReachedTarget(target, charge, reading.hardwareFull()) {
 		err := fmt.Errorf("battery is already at %d%%, so a one-time charge to %d%% would end immediately", charge, target)
-		if target >= 100 && charge < target {
+		if reading.hardwareFull() && charge < target {
 			err = fmt.Errorf("battery is already fully charged (%d%%), so a one-time charge to %d%% would end immediately", charge, target)
 		}
 		d.fail(w, http.StatusBadRequest, err)

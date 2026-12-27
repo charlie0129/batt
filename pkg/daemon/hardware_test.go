@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestHardwarePercentageLoop(t *testing.T) {
@@ -50,6 +51,18 @@ func TestHardwarePercentageAPI(t *testing.T) {
 	r = f.mustServe("GET", "/current-charge", "", http.StatusOK)
 	if strings.TrimSpace(r.Body.String()) != "70" {
 		t.Fatalf("charge = %s", r.Body)
+	}
+	r = f.mustServe("GET", "/current-charge?source=false", "", http.StatusOK)
+	if strings.TrimSpace(r.Body.String()) != "70" {
+		t.Fatalf("charge with source=false = %s", r.Body)
+	}
+	r = f.mustServe("GET", "/current-charge?source=1", "", http.StatusOK)
+	var boolReading struct {
+		Charge   int
+		Hardware bool
+	}
+	if err := json.Unmarshal(r.Body.Bytes(), &boolReading); err != nil || !boolReading.Hardware || boolReading.Charge != 70 {
+		t.Fatalf("reading with source=1: %s", r.Body)
 	}
 	for _, hardware := range []bool{true, false} {
 		if !hardware {
@@ -99,5 +112,94 @@ func TestHardwarePercentageSaveFailure(t *testing.T) {
 	f.mustServe("PUT", "/hardware-percentage", "true", http.StatusInternalServerError)
 	if f.conf.HardwarePercentage() {
 		t.Fatal("failed save changed setting")
+	}
+}
+
+func TestHardwarePercentageFullyChargedBelowLimit(t *testing.T) {
+	// With hardwarePercentage enabled and a high limit such as 98%, a battery
+	// that finishes charging at 4994/5156 mAh (97%) with FullyCharged=true
+	// must stop charging, allow idle sleep, and complete a one-time charge.
+	f := newFixture(t, firmwareLegacy, withCharge(100), withCharging(true))
+	f.mem.SetUpperLimit(98)
+	f.mem.SetLowerLimit(96)
+	f.mem.SetHardwarePercentage(true)
+	f.mem.SetPreventIdleSleep(true)
+	f.d.lastWakeTime = time.Now().Add(-time.Hour)
+	f.settleLoop()
+
+	// Not yet fully charged at 97% raw: charging continues, idle sleep is
+	// denied, and a one-time charge to the 98% limit does not complete yet.
+	f.battery.snapshot = BatterySnapshot{
+		Charging:        true,
+		FullyCharged:    false,
+		CurrentCapacity: 4994,
+		MaxCapacity:     5156,
+	}
+	f.mem.SetChargeOnceTarget(98)
+	if !f.d.maintainLoopForced() {
+		t.Fatal("maintainLoopForced failed")
+	}
+	if !f.smc.chargingEnabled(t) {
+		t.Fatal("charging stopped while FullyCharged was false at 97% raw")
+	}
+	if f.d.canSystemSleep() {
+		t.Fatal("canSystemSleep() = true while charging toward 98% at 97% raw")
+	}
+	if f.d.completeChargeOnce() {
+		t.Fatal("completeChargeOnce() = true while FullyCharged is false")
+	}
+
+	// Battery finishes charging at 97% raw with FullyCharged=true: the maintain
+	// loop stops charging, canSystemSleep allows idle sleep, and
+	// completeChargeOnce clears the target.
+	f.battery.snapshot = BatterySnapshot{
+		Charging:        false,
+		FullyCharged:    true,
+		CurrentCapacity: 4994,
+		MaxCapacity:     5156,
+	}
+	if !f.d.completeChargeOnce() {
+		t.Fatal("completeChargeOnce() = false, want true when FullyCharged is true")
+	}
+	if f.mem.ChargeOnceTarget() != 0 {
+		t.Fatalf("chargeOnceTarget = %d, want 0 after completion", f.mem.ChargeOnceTarget())
+	}
+	if !f.d.maintainLoopForced() {
+		t.Fatal("maintainLoopForced failed")
+	}
+	if f.smc.chargingEnabled(t) {
+		t.Fatal("charging remained enabled when FullyCharged was true at 97% raw")
+	}
+
+	// Re-arm charging enabled and verify canSystemSleep runs its maintenance
+	// pass, stops charging, and allows idle sleep.
+	f.smc.setCharging(t, true)
+	if !f.d.canSystemSleep() {
+		t.Fatal("canSystemSleep() = false, want true when FullyCharged is true at 97% raw")
+	}
+	if f.smc.chargingEnabled(t) {
+		t.Fatal("canSystemSleep() left charging enabled when FullyCharged was true")
+	}
+
+	// Even when lower > 97 (e.g. 98/99), FullyCharged=true must not re-enable
+	// charging.
+	f.mem.SetUpperLimit(99)
+	f.mem.SetLowerLimit(98)
+	if !f.d.maintainLoopForced() {
+		t.Fatal("maintainLoopForced failed for 98/99 band")
+	}
+	if f.smc.chargingEnabled(t) {
+		t.Fatal("charging was re-enabled below lower limit despite FullyCharged=true")
+	}
+
+	// A new one-time charge to the 98% limit is rejected when already full.
+	f.mem.SetUpperLimit(98)
+	f.mem.SetLowerLimit(96)
+	response := f.post(chargeOnceLimitPath)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d; body: %s", response.Code, http.StatusBadRequest, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), "already fully charged (97%)") {
+		t.Fatalf("response does not explain the rejection: %s", response.Body.String())
 	}
 }

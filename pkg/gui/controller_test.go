@@ -115,6 +115,8 @@ func TestChargeOnceMenuAvailability(t *testing.T) {
 		chargeOnceTarget        int
 		upperLimit              int
 		currentCharge           int
+		hardwareCharge          bool
+		batteryFull             bool
 		chargeControlMode       compatibility.ChargeControlMode
 		adapterControl          bool
 		adapterKnown            bool
@@ -191,6 +193,34 @@ func TestChargeOnceMenuAvailability(t *testing.T) {
 			name: "legacy target is not reached at target minus one", upperLimit: 80, currentCharge: 79,
 			chargeControlMode: compatibility.ChargeControlLegacy, wantLimit: true, wantFull: true,
 		},
+		{
+			// With hardware percentage on, a full battery at 97% raw cannot
+			// charge any higher, so the daemon rejects one-time charges.
+			name: "hardware percentage full at 97% disables charge to full", upperLimit: 80, currentCharge: 97,
+			hardwareCharge: true, batteryFull: true, wantLimit: false, wantFull: false,
+		},
+		{
+			name: "hardware percentage full at 97% disables charge to 98% limit and full", upperLimit: 98, currentCharge: 97,
+			hardwareCharge: true, batteryFull: true, wantLimit: false, wantFull: false,
+		},
+		{
+			name: "hardware percentage not full at 97% allows charge to full", upperLimit: 80, currentCharge: 97,
+			hardwareCharge: true, batteryFull: false, wantLimit: false, wantFull: true,
+		},
+		{
+			name: "hardware percentage not full at 97% allows charge to 98% limit and full", upperLimit: 98, currentCharge: 97,
+			hardwareCharge: true, batteryFull: false, wantLimit: true, wantFull: true,
+		},
+		{
+			// With hardware percentage off, FullyCharged below 100% does not
+			// disable one-time charges, matching daemon admission.
+			name: "hardware percentage off with full state at 96% still allows charge to full", upperLimit: 80, currentCharge: 96,
+			hardwareCharge: false, batteryFull: true, wantLimit: false, wantFull: true,
+		},
+		{
+			name: "hardware percentage off with full state at 96% still allows charge to 98% limit and full", upperLimit: 98, currentCharge: 96,
+			hardwareCharge: false, batteryFull: true, wantLimit: true, wantFull: true,
+		},
 	}
 
 	for _, tt := range tests {
@@ -202,7 +232,7 @@ func TestChargeOnceMenuAvailability(t *testing.T) {
 
 			got := canChargeOnceToLimit(
 				phase, tt.disableScheduled, tt.adapterDisableScheduled, tt.chargeOnceTarget,
-				tt.upperLimit, tt.currentCharge, tt.chargeControlMode,
+				tt.upperLimit, tt.currentCharge, tt.hardwareCharge, tt.batteryFull, tt.chargeControlMode,
 				tt.adapterControl, tt.adapterKnown, tt.adapterEnabled,
 			)
 			if got != tt.wantLimit {
@@ -210,7 +240,8 @@ func TestChargeOnceMenuAvailability(t *testing.T) {
 			}
 			got = canChargeOnceToFull(
 				phase, tt.disableScheduled, tt.adapterDisableScheduled, tt.chargeOnceTarget,
-				tt.upperLimit, tt.currentCharge, tt.adapterControl, tt.adapterKnown, tt.adapterEnabled,
+				tt.upperLimit, tt.currentCharge, tt.hardwareCharge, tt.batteryFull,
+				tt.adapterControl, tt.adapterKnown, tt.adapterEnabled,
 			)
 			if got != tt.wantFull {
 				t.Errorf("canChargeOnceToFull() = %v, want %v", got, tt.wantFull)

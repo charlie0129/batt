@@ -7,6 +7,18 @@ import (
 	"github.com/charlie0129/batt/pkg/compatibility"
 )
 
+type chargeReading struct {
+	charge       int
+	hardware     bool
+	fullyCharged bool
+}
+
+// hardwareFull reports whether this reading came from the hardware fuel gauge
+// and macOS reported the battery as fully charged.
+func (r chargeReading) hardwareFull() bool {
+	return r.hardware && r.fullyCharged
+}
+
 func (d *Daemon) hardwareCharge() (int, bool) {
 	b, err := d.battery.Snapshot()
 	if err != nil {
@@ -15,24 +27,26 @@ func (d *Daemon) hardwareCharge() (int, bool) {
 	return b.HardwareCharge()
 }
 
-func (d *Daemon) batteryFullyCharged() bool {
-	b, err := d.battery.Snapshot()
-	return err == nil && b.FullyCharged
-}
-
-func (d *Daemon) currentCharge() (int, error) {
-	charge, _, err := d.currentChargeWithSource()
-	return charge, err
-}
-
-func (d *Daemon) currentChargeWithSource() (int, bool, error) {
+func (d *Daemon) currentChargeReading() (chargeReading, error) {
 	if d.conf.HardwarePercentage() && d.getCapabilities().Supports(compatibility.FeatureHardwarePercentage) {
-		if charge, ok := d.hardwareCharge(); ok {
-			return charge, true, nil
+		if b, err := d.battery.Snapshot(); err == nil {
+			if charge, ok := b.HardwareCharge(); ok {
+				return chargeReading{charge: charge, hardware: true, fullyCharged: b.FullyCharged}, nil
+			}
 		}
 	}
 	charge, err := d.smc.GetBatteryCharge()
-	return charge, false, err
+	return chargeReading{charge: charge}, err
+}
+
+func (d *Daemon) currentCharge() (int, error) {
+	r, err := d.currentChargeReading()
+	return r.charge, err
+}
+
+func (d *Daemon) currentChargeWithSource() (int, bool, error) {
+	r, err := d.currentChargeReading()
+	return r.charge, r.hardware, err
 }
 
 func (d *Daemon) setHardwarePercentage(w http.ResponseWriter, r *http.Request) {

@@ -480,14 +480,17 @@ func TestNativeChargeOnceToFullUsesNativeLimit(t *testing.T) {
 
 func TestChargeOnceReachedTarget(t *testing.T) {
 	tests := []struct {
-		name   string
-		mode   compatibility.ChargeControlMode
-		target int
-		charge int
-		want   bool
+		name         string
+		mode         compatibility.ChargeControlMode
+		target       int
+		charge       int
+		hardwareFull bool
+		want         bool
 	}{
 		{name: "legacy stops at the target", mode: compatibility.ChargeControlLegacy, target: 80, charge: 80, want: true},
 		{name: "legacy does not accept one percent short", mode: compatibility.ChargeControlLegacy, target: 80, charge: 79},
+		{name: "hardware full reaches any limit target", mode: compatibility.ChargeControlLegacy, target: 98, charge: 97, hardwareFull: true, want: true},
+		{name: "hardware full reaches 100%", mode: compatibility.ChargeControlLegacy, target: 100, charge: 97, hardwareFull: true, want: true},
 		// The firmware band for a one-time charge to 80% is 79/80, and the
 		// firmware never resumes charging at 79%.
 		{name: "firmware accepts the top of its band", mode: compatibility.ChargeControlFirmware, target: 80, charge: 79, want: true},
@@ -503,8 +506,8 @@ func TestChargeOnceReachedTarget(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f.setCaps(compatibility.Capabilities{ChargingControl: true, ChargeControlMode: tt.mode})
 
-			if got := f.d.chargeOnceReachedTarget(tt.target, tt.charge); got != tt.want {
-				t.Fatalf("chargeOnceReachedTarget(%d, %d) = %v, want %v", tt.target, tt.charge, got, tt.want)
+			if got := f.d.chargeOnceReachedTarget(tt.target, tt.charge, tt.hardwareFull); got != tt.want {
+				t.Fatalf("chargeOnceReachedTarget(%d, %d, %v) = %v, want %v", tt.target, tt.charge, tt.hardwareFull, got, tt.want)
 			}
 		})
 	}
@@ -913,9 +916,43 @@ func TestChargeOnceFullCompletesAndRejectsWhenFullyChargedBelow100(t *testing.T)
 		t.Fatalf("rejected request persisted chargeOnceTarget = %d", conf.ChargeOnceTarget())
 	}
 
-	// Snapshot errors must not falsely satisfy target 100% below 100%.
+	// Snapshot errors fall back to the SMC reading and must not falsely satisfy
+	// target 100% below 100%.
+	f.smc.setCharge(t, 97)
 	f.battery.setErr(errors.New("iokit unavailable"))
-	if f.d.chargeOnceReachedTarget(100, 97) {
-		t.Fatal("chargeOnceReachedTarget(100, 97) = true on snapshot error")
+	reading, err := f.d.currentChargeReading()
+	if err != nil {
+		t.Fatalf("currentChargeReading failed on fallback: %v", err)
+	}
+	if reading.hardwareFull() || f.d.chargeOnceReachedTarget(100, reading.charge, reading.hardwareFull()) {
+		t.Fatalf("snapshot error falsely reached target 100: %+v", reading)
+	}
+}
+
+func TestChargeOnceFullIgnoresFullyChargedWhenHardwarePercentageOff(t *testing.T) {
+	// When hardwarePercentage is off, the FullyCharged shortcut must not apply:
+	// an SMC reading below 100% (e.g. 96%) must still accept a one-time charge
+	// to full and not complete prematurely.
+	conf := chargeOnceConf(80, 78)
+	f := newFixture(t, firmwareLegacy, withConfig(conf), withCharge(96), withCharging(false))
+	f.battery.snapshot = BatterySnapshot{
+		Charging:        false,
+		FullyCharged:    true,
+		CurrentCapacity: 4994,
+		MaxCapacity:     5156,
+	}
+
+	f.mustServe(http.MethodPost, chargeOnceFullPath, "", http.StatusCreated)
+	if conf.ChargeOnceTarget() != 100 {
+		t.Fatalf("chargeOnceTarget = %d, want 100", conf.ChargeOnceTarget())
+	}
+	if !f.smc.chargingEnabled(t) {
+		t.Fatal("charging must be enabled for one-time charge to full at 96% SMC")
+	}
+	if f.d.completeChargeOnce() {
+		t.Fatal("completeChargeOnce() = true with hardwarePercentage off at 96% SMC")
+	}
+	if conf.ChargeOnceTarget() != 100 {
+		t.Fatalf("chargeOnceTarget = %d, want 100", conf.ChargeOnceTarget())
 	}
 }
