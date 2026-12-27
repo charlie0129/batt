@@ -334,8 +334,8 @@ func (d *Daemon) cancelCalibrationForPermanentDisable() {
 // battery drained to empty while plugged in.
 const lowBatteryChargeOverride = 20
 
-func (d *Daemon) handleChargingLogic(ignoreMissedLoops, isChargingEnabled, isPluggedIn bool, batteryCharge, lower, upper int) bool {
-	if batteryCharge <= lowBatteryChargeOverride && batteryCharge < lower {
+func (d *Daemon) handleChargingLogic(ignoreMissedLoops, isChargingEnabled, isPluggedIn bool, batteryCharge, lower, upper int, hardwareFull bool) bool {
+	if !hardwareFull && batteryCharge <= lowBatteryChargeOverride && batteryCharge < lower {
 		ignoreMissedLoops = true
 	}
 	maintainLoopsMissed := !ignoreMissedLoops && d.checkMissedMaintainLoops(false)
@@ -365,7 +365,7 @@ func (d *Daemon) handleChargingLogic(ignoreMissedLoops, isChargingEnabled, isPlu
 	}
 
 	// Should enable charging.
-	if batteryCharge < lower && !isChargingEnabled {
+	if !hardwareFull && batteryCharge < lower && !isChargingEnabled {
 		// If there are too many missed maintain loops, it could indicate that
 		// the system was in sleep mode, or macOS interrupted executing the
 		// maintain loop for some reason, or system has just woken up.
@@ -395,12 +395,15 @@ func (d *Daemon) handleChargingLogic(ignoreMissedLoops, isChargingEnabled, isPlu
 		d.maintainedChargingInProgress = true
 	}
 
-	// Should disable charging.
-	if batteryCharge >= upper && isChargingEnabled {
+	// Should disable charging. When the reading came from the hardware fuel
+	// gauge and macOS reports the battery as fully charged, treat any upper
+	// limit as reached because the raw capacity ratio can stop below the limit.
+	if (batteryCharge >= upper || hardwareFull) && isChargingEnabled {
 		slog.Info("Battery charge is above upper limit, disabling charging",
 			"batteryCharge", batteryCharge,
 			"lower", lower,
 			"upper", upper,
+			"fullyCharged", hardwareFull,
 		)
 		err := d.getCharger().Disable()
 		if err != nil {
@@ -468,12 +471,12 @@ func (d *Daemon) maintainManagedChargeLimit() bool {
 	wasPending := int(d.pendingNativeLimit.Swap(0))
 	previousPolicy := d.chargePolicySnapshot()
 	if d.calibrationNeedsMaintainLoop() {
-		batteryCharge, err := d.smc.GetBatteryCharge()
+		reading, err := d.currentChargeReading()
 		if err != nil {
 			slog.Error("GetBatteryCharge failed during calibration", "error", err)
 			return false
 		}
-		if d.applyCalibrationWithinLoop(batteryCharge) {
+		if d.applyCalibrationWithinLoop(reading.charge, reading.hardwareFull()) {
 			return true
 		}
 	}
@@ -589,11 +592,13 @@ func (d *Daemon) maintainActiveCharging(ignoreMissedLoops bool) bool {
 	}
 
 	// Always get current battery charge to possibly drive calibration first.
-	batteryCharge, err := d.smc.GetBatteryCharge()
+	reading, err := d.currentChargeReading()
 	if err != nil {
 		slog.Error("GetBatteryCharge failed", "error", err)
 		return false
 	}
+	batteryCharge := reading.charge
+	hardwareFull := reading.hardwareFull()
 
 	isPluggedIn, err := d.smc.IsPluggedIn()
 	if err != nil {
@@ -614,7 +619,7 @@ func (d *Daemon) maintainActiveCharging(ignoreMissedLoops bool) bool {
 	d.printStatus(batteryCharge, lower, upper, chargeOnceTarget, isChargingEnabled, isPluggedIn, d.maintainedChargingInProgress, calibrating)
 
 	// If calibration is active, advance it and skip normal maintain logic.
-	if d.applyCalibrationWithinLoop(batteryCharge) {
+	if d.applyCalibrationWithinLoop(batteryCharge, hardwareFull) {
 		switch conf.ControlMagSafeLED() {
 		case config.ControlMagSafeModeAlwaysOff:
 			_ = d.smc.DisableMagSafeLed()
@@ -630,8 +635,8 @@ func (d *Daemon) maintainActiveCharging(ignoreMissedLoops bool) bool {
 	// its target. Passing the target as both bounds removes the hysteresis gap,
 	// so charging starts right away instead of waiting for the charge to fall
 	// below the lower limit, and stops exactly at the target.
-	if chargeOnceTarget > 0 && batteryCharge < chargeOnceTarget {
-		return d.handleChargingLogic(ignoreMissedLoops, isChargingEnabled, isPluggedIn, batteryCharge, chargeOnceTarget, chargeOnceTarget)
+	if chargeOnceTarget > 0 && !d.chargeOnceReachedTarget(chargeOnceTarget, batteryCharge, hardwareFull) {
+		return d.handleChargingLogic(ignoreMissedLoops, isChargingEnabled, isPluggedIn, batteryCharge, chargeOnceTarget, chargeOnceTarget, hardwareFull)
 	}
 
 	// If maintain is disabled, we don't care about the battery charge, enable charging anyway.
@@ -648,7 +653,7 @@ func (d *Daemon) maintainActiveCharging(ignoreMissedLoops bool) bool {
 		return true
 	}
 
-	return d.handleChargingLogic(ignoreMissedLoops, isChargingEnabled, isPluggedIn, batteryCharge, lower, upper)
+	return d.handleChargingLogic(ignoreMissedLoops, isChargingEnabled, isPluggedIn, batteryCharge, lower, upper, hardwareFull)
 }
 
 func (d *Daemon) updateMagSafeLed(isChargingEnabled bool) {

@@ -161,6 +161,10 @@ sudo batt adapter-mode enable
 
 For release compatibility, see the [release page](https://github.com/charlie0129/batt/releases).
 
+### Hardware percentage
+
+In legacy and adapter modes, you can use the battery fuel gauge for charge limits with `sudo batt hardware-percentage enable` or Advanced → Use Hardware Percentage. This is off by default. If the raw capacities become unavailable, batt falls back to the macOS percentage. [Learn more](docs/usage.md#hardware-percentage).
+
 ## Usage
 
 [![See-the-full-usage-Guide-here](https://img.shields.io/badge/See_the_full_usage_Guide_here-View-2196F3?style=for-the-badge&logo=bookstack&logoColor=white)](docs/usage.md)

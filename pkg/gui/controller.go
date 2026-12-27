@@ -25,6 +25,8 @@ type menuController struct {
 	compatibilityKnown      bool
 	upperLimit              int
 	currentCharge           int
+	hardwareCharge          bool
+	batteryFull             bool
 	chargeOnceTarget        int
 	disableScheduled        bool
 	adapterDisableScheduled bool
@@ -115,7 +117,13 @@ func (c *menuController) refreshOnOpen() {
 		c.setStateError("Failed to get plugged in state", err)
 		return
 	}
-	currentCharge, err := c.api.GetCurrentCharge()
+	var currentCharge int
+	var hardwareCharge bool
+	if conf.HardwarePercentage() {
+		currentCharge, hardwareCharge, err = c.api.GetCurrentChargeWithSource()
+	} else {
+		currentCharge, err = c.api.GetCurrentCharge()
+	}
 	if err != nil {
 		c.setStateError("Failed to get current charge", err)
 		return
@@ -135,7 +143,7 @@ func (c *menuController) refreshOnOpen() {
 	}
 
 	c.calibrationThreshold = conf.CalibrationDischargeThreshold()
-	c.updateChargeOnce(conf, currentCharge)
+	c.updateChargeOnce(conf, currentCharge, hardwareCharge, batteryInfo.State == powerinfo.Full)
 	c.updateNativeLimitNotice(batteryInfo)
 	c.menu.setTitle(itemCurrentLimit, fmt.Sprintf(tr("Current Limit: %d%%"), conf.UpperLimit()))
 	for _, item := range quickLimitItems {
@@ -159,6 +167,7 @@ func (c *menuController) refreshOnOpen() {
 	c.menu.setTitle(itemState, fmt.Sprintf(tr("State: %s"), tr(state)))
 
 	c.updateMagSafeChecks(conf.ControlMagSafeLED())
+	c.menu.setChecked(itemHardwarePercentage, conf.HardwarePercentage())
 	c.menu.setChecked(itemPreventIdleSleep, conf.PreventIdleSleep())
 	c.menu.setChecked(itemDisableChargingPreSleep, conf.DisableChargingPreSleep())
 	c.menu.setChecked(itemPreventSystemSleep, conf.PreventSystemSleep())
@@ -189,19 +198,34 @@ func (c *menuController) refreshDisableSchedules() {
 	c.menu.setChecked(itemPreventSleepOnAdapterDisable, conf.PreventSleepOnAdapterDisable())
 	c.menu.setChecked(itemNoDrain, conf.NoDrain())
 
-	currentCharge, err := c.api.GetCurrentCharge()
+	var currentCharge int
+	var hardwareCharge bool
+	if conf.HardwarePercentage() {
+		currentCharge, hardwareCharge, err = c.api.GetCurrentChargeWithSource()
+	} else {
+		currentCharge, err = c.api.GetCurrentCharge()
+	}
 	if err != nil {
 		slog.Debug("Failed to refresh current charge", "error", err)
 		currentCharge = c.currentCharge
+		hardwareCharge = c.hardwareCharge
 	}
-	c.updateChargeOnce(conf, currentCharge)
-	if c.capabilities.ChargeControlMode == compatibility.ChargeControlNative {
-		if batteryInfo, err := c.api.GetBatteryInfo(); err == nil {
-			c.updateNativeLimitNotice(batteryInfo)
+
+	var batteryInfo *powerinfo.Battery
+	batteryFull := c.batteryFull
+	if c.capabilities.ChargeControlMode == compatibility.ChargeControlNative || hardwareCharge {
+		if info, err := c.api.GetBatteryInfo(); err == nil {
+			batteryInfo = info
+			batteryFull = info.State == powerinfo.Full
 		} else {
-			c.menu.setHidden(itemNativeLimitNotice, true)
-			slog.Debug("Failed to refresh native limit state", "error", err)
+			slog.Debug("Failed to refresh battery info", "error", err)
 		}
+	} else {
+		batteryFull = false
+	}
+	c.updateChargeOnce(conf, currentCharge, hardwareCharge, batteryFull)
+	if c.capabilities.ChargeControlMode == compatibility.ChargeControlNative && batteryInfo != nil {
+		c.updateNativeLimitNotice(batteryInfo)
 	} else {
 		c.menu.setHidden(itemNativeLimitNotice, true)
 	}
@@ -264,11 +288,13 @@ func (c *menuController) updateAdapterDisableSchedule(conf config.Config) {
 	c.updateChargeOnceControls()
 }
 
-// updateChargeOnce refreshes the one-time charge items from the latest config
-// and charge reading.
-func (c *menuController) updateChargeOnce(conf config.Config, currentCharge int) {
+// updateChargeOnce refreshes the one-time charge items from the latest config,
+// charge reading, and battery full state.
+func (c *menuController) updateChargeOnce(conf config.Config, currentCharge int, hardwareCharge, batteryFull bool) {
 	c.upperLimit = conf.UpperLimit()
 	c.currentCharge = currentCharge
+	c.hardwareCharge = hardwareCharge
+	c.batteryFull = batteryFull
 	c.chargeOnceTarget = conf.ChargeOnceTarget()
 	c.updateChargeOnceControls()
 	c.updateForceDischargeControls()
@@ -286,11 +312,12 @@ func (c *menuController) updateChargeOnceControls() {
 
 	c.menu.setEnabled(itemChargeOnceLimit, canChargeOnceToLimit(
 		c.calibrationPhase, c.disableScheduled, c.adapterDisableScheduled, c.chargeOnceTarget,
-		c.upperLimit, c.currentCharge, c.capabilities.ChargeControlMode,
+		c.upperLimit, c.currentCharge, c.hardwareCharge, c.batteryFull, c.capabilities.ChargeControlMode,
 		c.capabilities.AdapterControl, c.adapterKnown, c.adapterEnabled))
 	c.menu.setEnabled(itemChargeOnceFull, canChargeOnceToFull(
 		c.calibrationPhase, c.disableScheduled, c.adapterDisableScheduled, c.chargeOnceTarget,
-		c.upperLimit, c.currentCharge, c.capabilities.AdapterControl, c.adapterKnown, c.adapterEnabled))
+		c.upperLimit, c.currentCharge, c.hardwareCharge, c.batteryFull,
+		c.capabilities.AdapterControl, c.adapterKnown, c.adapterEnabled))
 	c.menu.setEnabled(itemChargeOnceCancel, active)
 }
 
@@ -383,6 +410,7 @@ func (c *menuController) setCompatibility(installed bool, capabilities compatibi
 
 	c.menu.setHidden(itemAdvanced, !installed)
 	c.menu.setHidden(itemMagSafe, !usable || !capabilities.MagSafeLED)
+	c.menu.setHidden(itemHardwarePercentage, !usable || !capabilities.Supports(compatibility.FeatureHardwarePercentage))
 	c.menu.setHidden(itemPreventIdleSleep, !usable || !capabilities.SleepHooks)
 	c.menu.setHidden(itemDisableChargingPreSleep, !usable || !capabilities.SleepHooks)
 	c.menu.setHidden(itemPreventSystemSleep, !usable || !capabilities.SleepHooks)
@@ -482,11 +510,14 @@ func canStartChargeOnce(
 
 // canChargeOnceToLimit reports whether charging to the configured limit right
 // now would do anything. Firmware considers target-1 the top of its narrowest
-// legal one-time band, matching daemon admission and completion.
+// legal one-time band, matching daemon admission and completion. When the
+// reading came from the hardware fuel gauge and macOS reports the battery as
+// full, any target is already reached.
 func canChargeOnceToLimit(
 	phase calibration.Phase,
 	disableScheduled, adapterDisableScheduled bool,
 	chargeOnceTarget, upperLimit, currentCharge int,
+	hardwareCharge, batteryFull bool,
 	chargeControlMode compatibility.ChargeControlMode,
 	adapterControl, adapterKnown, adapterEnabled bool,
 ) bool {
@@ -494,21 +525,28 @@ func canChargeOnceToLimit(
 	if upperLimit < 100 && chargeControlMode == compatibility.ChargeControlFirmware {
 		targetReached = currentCharge >= upperLimit-1
 	}
+	if hardwareCharge && batteryFull {
+		targetReached = true
+	}
 	return chargeControlMode != compatibility.ChargeControlNative &&
 		canStartChargeOnce(phase, disableScheduled, adapterDisableScheduled, chargeOnceTarget,
 			adapterControl, adapterKnown, adapterEnabled) && chargeLimitActive(upperLimit) && !targetReached
 }
 
 // canChargeOnceToFull reports whether a one-time charge to 100% would do
-// anything.
+// anything. When the reading came from the hardware fuel gauge and macOS
+// reports the battery as full, a one-time charge to full would end immediately
+// even below 100%.
 func canChargeOnceToFull(
 	phase calibration.Phase,
 	disableScheduled, adapterDisableScheduled bool,
 	chargeOnceTarget, upperLimit, currentCharge int,
+	hardwareCharge, batteryFull bool,
 	adapterControl, adapterKnown, adapterEnabled bool,
 ) bool {
+	targetReached := currentCharge >= 100 || (hardwareCharge && batteryFull)
 	return canStartChargeOnce(phase, disableScheduled, adapterDisableScheduled, chargeOnceTarget,
-		adapterControl, adapterKnown, adapterEnabled) && chargeLimitActive(upperLimit) && currentCharge < 100
+		adapterControl, adapterKnown, adapterEnabled) && chargeLimitActive(upperLimit) && !targetReached
 }
 
 // chargeLimitActive reports whether the daemon reported a limit that batt

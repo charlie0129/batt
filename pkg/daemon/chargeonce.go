@@ -103,8 +103,8 @@ func (d *Daemon) activeChargeOnceTarget() int {
 	return d.conf.ChargeOnceTarget()
 }
 
-// chargeOnceReachedTarget reports whether charge ends a one-time charge to
-// target.
+// chargeOnceReachedTarget reports whether a charge reading ends a one-time
+// charge to target.
 //
 // The firmware API rejects lower >= upper, so the firmware backend drives a
 // one-time charge below 100% with the narrowest legal band, target-1/target.
@@ -113,7 +113,13 @@ func (d *Daemon) activeChargeOnceTarget() int {
 // holding the narrowed band forever, which would also block a scheduled
 // calibration. The price is that a firmware one-time charge can end one percent
 // short of its target.
-func (d *Daemon) chargeOnceReachedTarget(target, charge int) bool {
+// When the reading came from the hardware fuel gauge and macOS reports the
+// battery as fully charged, any target is treated as reached because the raw
+// capacity ratio can stop below the target once charging terminates.
+func (d *Daemon) chargeOnceReachedTarget(target, charge int, hardwareFull bool) bool {
+	if hardwareFull {
+		return true
+	}
 	if target < 100 && d.getCapabilities().ChargeControlMode == compatibility.ChargeControlFirmware {
 		return charge >= target-1
 	}
@@ -216,12 +222,13 @@ func (d *Daemon) completeChargeOnce() bool {
 		return false
 	}
 
-	charge, err := d.smc.GetBatteryCharge()
+	reading, err := d.currentChargeReading()
 	if err != nil {
 		slog.Error("failed to read battery charge for the one-time charge", "error", err)
 		return false
 	}
-	if !d.chargeOnceReachedTarget(target, charge) {
+	charge := reading.charge
+	if !d.chargeOnceReachedTarget(target, charge, reading.hardwareFull()) {
 		return false
 	}
 

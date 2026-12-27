@@ -480,14 +480,17 @@ func TestNativeChargeOnceToFullUsesNativeLimit(t *testing.T) {
 
 func TestChargeOnceReachedTarget(t *testing.T) {
 	tests := []struct {
-		name   string
-		mode   compatibility.ChargeControlMode
-		target int
-		charge int
-		want   bool
+		name         string
+		mode         compatibility.ChargeControlMode
+		target       int
+		charge       int
+		hardwareFull bool
+		want         bool
 	}{
 		{name: "legacy stops at the target", mode: compatibility.ChargeControlLegacy, target: 80, charge: 80, want: true},
 		{name: "legacy does not accept one percent short", mode: compatibility.ChargeControlLegacy, target: 80, charge: 79},
+		{name: "hardware full reaches any limit target", mode: compatibility.ChargeControlLegacy, target: 98, charge: 97, hardwareFull: true, want: true},
+		{name: "hardware full reaches 100%", mode: compatibility.ChargeControlLegacy, target: 100, charge: 97, hardwareFull: true, want: true},
 		// The firmware band for a one-time charge to 80% is 79/80, and the
 		// firmware never resumes charging at 79%.
 		{name: "firmware accepts the top of its band", mode: compatibility.ChargeControlFirmware, target: 80, charge: 79, want: true},
@@ -503,8 +506,8 @@ func TestChargeOnceReachedTarget(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f.setCaps(compatibility.Capabilities{ChargingControl: true, ChargeControlMode: tt.mode})
 
-			if got := f.d.chargeOnceReachedTarget(tt.target, tt.charge); got != tt.want {
-				t.Fatalf("chargeOnceReachedTarget(%d, %d) = %v, want %v", tt.target, tt.charge, got, tt.want)
+			if got := f.d.chargeOnceReachedTarget(tt.target, tt.charge, tt.hardwareFull); got != tt.want {
+				t.Fatalf("chargeOnceReachedTarget(%d, %d, %v) = %v, want %v", tt.target, tt.charge, tt.hardwareFull, got, tt.want)
 			}
 		})
 	}
@@ -850,5 +853,106 @@ func TestStartChargeOnceRejectsATargetAlreadyReached(t *testing.T) {
 				t.Fatalf("chargeOnceTarget = %d, want %d", conf.ChargeOnceTarget(), tt.wantTarget)
 			}
 		})
+	}
+}
+
+func TestChargeOnceFullCompletesAndRejectsWhenFullyChargedBelow100(t *testing.T) {
+	// With hardwarePercentage enabled, a fully charged Mac can stop charging
+	// with a raw capacity ratio below 100% (e.g. 4994/5156 = 97%). A one-time
+	// charge to full must complete once FullyCharged is true, and admission
+	// must refuse starting a new one on an already-full battery.
+	conf := chargeOnceConf(80, 78)
+	conf.SetHardwarePercentage(true)
+	f := newFixture(t, firmwareLegacy, withConfig(conf), withCharge(100), withCharging(false))
+
+	// Not yet fully charged at 97% raw: admission succeeds and completion waits.
+	f.battery.snapshot = BatterySnapshot{
+		Charging:        false,
+		FullyCharged:    false,
+		CurrentCapacity: 4994,
+		MaxCapacity:     5156,
+	}
+	f.mustServe(http.MethodPost, chargeOnceFullPath, "", http.StatusCreated)
+	if conf.ChargeOnceTarget() != 100 {
+		t.Fatalf("chargeOnceTarget = %d, want 100", conf.ChargeOnceTarget())
+	}
+	if f.d.completeChargeOnce() {
+		t.Fatal("completeChargeOnce() = true while FullyCharged is false")
+	}
+	if conf.ChargeOnceTarget() != 100 {
+		t.Fatalf("chargeOnceTarget = %d, want 100 while not fully charged", conf.ChargeOnceTarget())
+	}
+
+	// Battery reaches FullyCharged while raw ratio stays at 97%: the maintain
+	// loop stops forcing charge, completion clears the target and restores the
+	// 80% limit, and a new full-charge request is rejected.
+	f.battery.snapshot = BatterySnapshot{
+		Charging:        false,
+		FullyCharged:    true,
+		CurrentCapacity: 4994,
+		MaxCapacity:     5156,
+	}
+	if !f.d.maintainLoopForced() {
+		t.Fatal("maintainLoopForced failed")
+	}
+	if f.smc.chargingEnabled(t) {
+		t.Fatal("charging remained enabled when FullyCharged was true at 97% raw")
+	}
+	if !f.d.completeChargeOnce() {
+		t.Fatal("completeChargeOnce() = false, want true when FullyCharged is true")
+	}
+	if conf.ChargeOnceTarget() != 0 {
+		t.Fatalf("chargeOnceTarget = %d, want 0 after completion", conf.ChargeOnceTarget())
+	}
+
+	response := f.post(chargeOnceFullPath)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d; body: %s", response.Code, http.StatusBadRequest, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), "already fully charged (97%)") {
+		t.Fatalf("response does not explain the rejection: %s", response.Body.String())
+	}
+	if conf.ChargeOnceTarget() != 0 {
+		t.Fatalf("rejected request persisted chargeOnceTarget = %d", conf.ChargeOnceTarget())
+	}
+
+	// Snapshot errors fall back to the SMC reading and must not falsely satisfy
+	// target 100% below 100%.
+	f.smc.setCharge(t, 97)
+	f.battery.setErr(errors.New("iokit unavailable"))
+	reading, err := f.d.currentChargeReading()
+	if err != nil {
+		t.Fatalf("currentChargeReading failed on fallback: %v", err)
+	}
+	if reading.hardwareFull() || f.d.chargeOnceReachedTarget(100, reading.charge, reading.hardwareFull()) {
+		t.Fatalf("snapshot error falsely reached target 100: %+v", reading)
+	}
+}
+
+func TestChargeOnceFullIgnoresFullyChargedWhenHardwarePercentageOff(t *testing.T) {
+	// When hardwarePercentage is off, the FullyCharged shortcut must not apply:
+	// an SMC reading below 100% (e.g. 96%) must still accept a one-time charge
+	// to full and not complete prematurely.
+	conf := chargeOnceConf(80, 78)
+	f := newFixture(t, firmwareLegacy, withConfig(conf), withCharge(96), withCharging(false))
+	f.battery.snapshot = BatterySnapshot{
+		Charging:        false,
+		FullyCharged:    true,
+		CurrentCapacity: 4994,
+		MaxCapacity:     5156,
+	}
+
+	f.mustServe(http.MethodPost, chargeOnceFullPath, "", http.StatusCreated)
+	if conf.ChargeOnceTarget() != 100 {
+		t.Fatalf("chargeOnceTarget = %d, want 100", conf.ChargeOnceTarget())
+	}
+	if !f.smc.chargingEnabled(t) {
+		t.Fatal("charging must be enabled for one-time charge to full at 96% SMC")
+	}
+	if f.d.completeChargeOnce() {
+		t.Fatal("completeChargeOnce() = true with hardwarePercentage off at 96% SMC")
+	}
+	if conf.ChargeOnceTarget() != 100 {
+		t.Fatalf("chargeOnceTarget = %d, want 100", conf.ChargeOnceTarget())
 	}
 }

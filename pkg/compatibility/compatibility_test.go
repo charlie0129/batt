@@ -87,3 +87,12 @@ func TestFormatLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestHardwarePercentageFeature(t *testing.T) {
+	for mode, want := range map[ChargeControlMode]bool{ChargeControlLegacy: true, ChargeControlAdapter: true, ChargeControlNative: false, ChargeControlFirmware: false, ChargeControlUnsupported: false} {
+		caps := Capabilities{ChargingControl: mode != ChargeControlUnsupported, ChargeControlMode: mode}
+		if got := caps.Supports(FeatureHardwarePercentage); got != want {
+			t.Errorf("%s supports hardware percentage = %t, want %t", mode, got, want)
+		}
+	}
+}

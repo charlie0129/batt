@@ -71,7 +71,7 @@ func TestCalibrationFlow(t *testing.T) {
 	}
 
 	// Move charge below threshold to trigger charging phase
-	f.d.applyCalibrationWithinLoop(14)
+	f.d.applyCalibrationWithinLoop(14, false)
 	if f.phase() != calibration.PhaseCharge {
 		t.Fatalf("expected charge phase, got %s", f.phase())
 	}
@@ -84,7 +84,7 @@ func TestCalibrationFlow(t *testing.T) {
 	}
 
 	// Simulate reaching full
-	f.d.applyCalibrationWithinLoop(100)
+	f.d.applyCalibrationWithinLoop(100, false)
 	if f.phase() != calibration.PhaseHold {
 		t.Fatalf("expected hold phase, got %s", f.phase())
 	}
@@ -94,19 +94,19 @@ func TestCalibrationFlow(t *testing.T) {
 
 	// Fast-forward hold period
 	f.calibration().HoldEndTime = time.Now().Add(-time.Second)
-	f.d.applyCalibrationWithinLoop(100)
+	f.d.applyCalibrationWithinLoop(100, false)
 	if f.phase() != calibration.PhasePostHold {
 		t.Fatalf("expected post-hold discharge phase, got %s", f.phase())
 	}
 
 	// Simulate discharging back down to snapshot upper limit (original upper 80)
-	f.d.applyCalibrationWithinLoop(80)
+	f.d.applyCalibrationWithinLoop(80, false)
 	if f.phase() != calibration.PhaseRestore {
 		t.Fatalf("expected restore phase after post-hold discharge, got %s", f.phase())
 	}
 
 	// Perform restore
-	f.d.applyCalibrationWithinLoop(80)
+	f.d.applyCalibrationWithinLoop(80, false)
 	if f.phase() != calibration.PhaseIdle {
 		t.Fatalf("expected idle at end, got %s", f.phase())
 	}
@@ -121,12 +121,12 @@ func TestCalibrationFlowWithFirmwareChargeControl(t *testing.T) {
 	if err := f.d.startCalibration(15, 10); err != nil {
 		t.Fatal(err)
 	}
-	f.d.applyCalibrationWithinLoop(40)
+	f.d.applyCalibrationWithinLoop(40, false)
 	if f.smc.adapterEnabled(t) {
 		t.Fatal("adapter should be disabled during discharge")
 	}
 
-	f.d.applyCalibrationWithinLoop(14)
+	f.d.applyCalibrationWithinLoop(14, false)
 	if f.phase() != calibration.PhaseCharge {
 		t.Fatalf("phase = %s, want charge", f.phase())
 	}
@@ -134,11 +134,11 @@ func TestCalibrationFlowWithFirmwareChargeControl(t *testing.T) {
 		t.Fatal("firmware charge limit should be inactive while charging to full")
 	}
 
-	f.d.applyCalibrationWithinLoop(100)
+	f.d.applyCalibrationWithinLoop(100, false)
 	f.calibration().HoldEndTime = time.Now().Add(-time.Second)
-	f.d.applyCalibrationWithinLoop(100)
-	f.d.applyCalibrationWithinLoop(80)
-	f.d.applyCalibrationWithinLoop(80)
+	f.d.applyCalibrationWithinLoop(100, false)
+	f.d.applyCalibrationWithinLoop(80, false)
+	f.d.applyCalibrationWithinLoop(80, false)
 	if f.phase() != calibration.PhaseIdle {
 		t.Fatalf("phase = %s, want idle", f.phase())
 	}
@@ -191,7 +191,7 @@ func TestCalibrationDischarge_InvokesDisableWrapperUnconditionally(t *testing.T)
 		SnapshotChargingOn: false,
 	})
 
-	f.d.applyCalibrationWithinLoop(50) // discharge in progress
+	f.d.applyCalibrationWithinLoop(50, false) // discharge in progress
 	if f.smc.callCount("DisableAdapter") == 0 {
 		t.Fatal("expected the adapter to be disabled unconditionally in discharge phase")
 	}
@@ -207,7 +207,7 @@ func TestCalibrationRestore_AdapterEnableFailurePreservesRecoverableState(t *tes
 		SnapshotAdapterOn:  true,
 	})
 
-	f.d.applyCalibrationWithinLoop(80)
+	f.d.applyCalibrationWithinLoop(80, false)
 	if f.phase() != calibration.PhaseError {
 		t.Fatalf("phase = %s, want error", f.phase())
 	}
@@ -256,7 +256,7 @@ func TestCalibrationHoldToPostHold_DisableFailureIsAnError(t *testing.T) {
 		SnapshotAdapterOn:  true,
 	})
 
-	f.d.applyCalibrationWithinLoop(100)
+	f.d.applyCalibrationWithinLoop(100, false)
 
 	if f.phase() != calibration.PhaseError {
 		t.Fatalf("phase = %s, want %s", f.phase(), calibration.PhaseError)
@@ -304,7 +304,7 @@ func TestCalibrationHoldEnd_DisableFailureRestoresTheChargeLimit(t *testing.T) {
 		SnapshotAdapterOn:  true,
 	})
 
-	f.d.applyCalibrationWithinLoop(100)
+	f.d.applyCalibrationWithinLoop(100, false)
 
 	if f.phase() != calibration.PhaseError {
 		t.Fatalf("phase = %s, want %s", f.phase(), calibration.PhaseError)
@@ -383,4 +383,91 @@ func TestScheduledCalibrationPreCheck(t *testing.T) {
 		t.Fatalf("running calibration: %v, want %v", err, ErrCalibrationInProgress)
 	}
 	_ = compatibility.FeatureCalibration
+}
+
+func TestCalibrationChargePhaseAdvancesWhenFullyChargedBelow100(t *testing.T) {
+	// With hardwarePercentage enabled, a fully charged Mac can stop charging
+	// with a raw capacity ratio below 100% (e.g. 4994/5156 = 97%). Calibration
+	// must advance to PhaseHold once FullyCharged is reported.
+	conf := calibrationConf(100, 98)
+	conf.SetHardwarePercentage(true)
+	f := newFixture(t, firmwareLegacy, withConfig(conf), withCharge(100), withCharging(true), withAdapter(true))
+	f.setCalibration(&calibration.State{
+		Phase:              calibration.PhaseCharge,
+		HoldMinutes:        10,
+		SnapshotUpperLimit: 80,
+		SnapshotLowerLimit: 78,
+		SnapshotMaintain:   true,
+		SnapshotAdapterOn:  true,
+	})
+
+	// Still charging at 97% raw: must remain in PhaseCharge.
+	f.battery.snapshot = BatterySnapshot{
+		Charging:        true,
+		FullyCharged:    false,
+		CurrentCapacity: 4994,
+		MaxCapacity:     5156,
+	}
+	if !f.d.maintainLoopForced() {
+		t.Fatal("maintainLoopForced failed")
+	}
+	if f.phase() != calibration.PhaseCharge {
+		t.Fatalf("phase = %s, want %s while not yet fully charged", f.phase(), calibration.PhaseCharge)
+	}
+
+	// Snapshot errors fall back to the SMC reading and must not falsely advance
+	// PhaseCharge.
+	f.smc.setCharge(t, 97)
+	f.battery.setErr(errors.New("iokit unavailable"))
+	if !f.d.maintainLoopForced() {
+		t.Fatal("maintainLoopForced failed on snapshot error")
+	}
+	if f.phase() != calibration.PhaseCharge {
+		t.Fatalf("phase = %s, want %s on snapshot error", f.phase(), calibration.PhaseCharge)
+	}
+	f.battery.setErr(nil)
+	f.smc.setCharge(t, 100)
+
+	// FullyCharged=true with 97% raw: must advance to PhaseHold.
+	f.battery.snapshot = BatterySnapshot{
+		Charging:        false,
+		FullyCharged:    true,
+		CurrentCapacity: 4994,
+		MaxCapacity:     5156,
+	}
+	if !f.d.maintainLoopForced() {
+		t.Fatal("maintainLoopForced failed")
+	}
+	if f.phase() != calibration.PhaseHold {
+		t.Fatalf("phase = %s, want %s when FullyCharged is true", f.phase(), calibration.PhaseHold)
+	}
+	if f.calibration().HoldEndTime.IsZero() {
+		t.Fatal("HoldEndTime should be set")
+	}
+}
+
+func TestCalibrationChargePhaseIgnoresFullyChargedWhenHardwarePercentageOff(t *testing.T) {
+	conf := calibrationConf(100, 98)
+	f := newFixture(t, firmwareLegacy, withConfig(conf), withCharge(96), withCharging(true), withAdapter(true))
+	f.setCalibration(&calibration.State{
+		Phase:              calibration.PhaseCharge,
+		HoldMinutes:        10,
+		SnapshotUpperLimit: 80,
+		SnapshotLowerLimit: 78,
+		SnapshotMaintain:   true,
+		SnapshotAdapterOn:  true,
+	})
+	f.battery.snapshot = BatterySnapshot{
+		Charging:        false,
+		FullyCharged:    true,
+		CurrentCapacity: 4994,
+		MaxCapacity:     5156,
+	}
+
+	if !f.d.maintainLoopForced() {
+		t.Fatal("maintainLoopForced failed")
+	}
+	if f.phase() != calibration.PhaseCharge {
+		t.Fatalf("phase = %s, want %s with hardwarePercentage off at 96%% SMC", f.phase(), calibration.PhaseCharge)
+	}
 }

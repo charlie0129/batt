@@ -74,3 +74,18 @@ func TestBatterySnapshotHealth(t *testing.T) {
 		}
 	}
 }
+
+func TestBatterySnapshotHardwareCharge(t *testing.T) {
+	for _, tt := range []struct {
+		current, max, want int
+		ok                 bool
+	}{
+		{3500, 5000, 70, true}, {4994, 5156, 97, true}, {5100, 5000, 100, true},
+		{0, 5000, 0, false}, {5000, 0, 0, false}, {0, 0, 0, false},
+	} {
+		s := BatterySnapshot{CurrentCapacity: tt.current, MaxCapacity: tt.max}
+		if got, ok := s.HardwareCharge(); got != tt.want || ok != tt.ok {
+			t.Errorf("%d/%d = %d, %t; want %d, %t", tt.current, tt.max, got, ok, tt.want, tt.ok)
+		}
+	}
+}

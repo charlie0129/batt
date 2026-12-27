@@ -32,6 +32,7 @@ type statusChargingJSON struct {
 }
 
 type statusBatteryJSON struct {
+	HardwareCharge       bool    `json:"hardwareCharge"`
 	CurrentChargePercent int     `json:"currentChargePercent"`
 	State                string  `json:"state"`
 	TimeToLimitMinutes   *int    `json:"timeToLimitMinutes"`
@@ -45,6 +46,7 @@ type statusConfigJSON struct {
 	Enabled                      bool                 `json:"enabled"`
 	UpperLimitPercent            int                  `json:"upperLimitPercent"`
 	LowerLimitPercent            int                  `json:"lowerLimitPercent"`
+	HardwarePercentage           bool                 `json:"hardwarePercentage"`
 	PreventIdleSleep             bool                 `json:"preventIdleSleep"`
 	DisableChargingPreSleep      bool                 `json:"disableChargingPreSleep"`
 	PreventSystemSleep           bool                 `json:"preventSystemSleep"`
@@ -136,6 +138,7 @@ func printStatusJSON(cmd *cobra.Command, data *statusData, cfg *config.File) err
 		},
 		Battery: statusBatteryJSON{
 			CurrentChargePercent: data.currentCharge,
+			HardwareCharge:       data.hardwareCharge,
 			State:                batteryStateString(data.batteryInfo.State, data.batteryInfo.ChargeRate),
 			TimeToLimitMinutes:   computeTimeToLimit(data, cfg),
 			FullCapacityMah:      data.batteryInfo.DesignCapacity,
@@ -147,6 +150,7 @@ func printStatusJSON(cmd *cobra.Command, data *statusData, cfg *config.File) err
 			Enabled:                      enabled,
 			UpperLimitPercent:            upperLimit,
 			LowerLimitPercent:            lowerLimit,
+			HardwarePercentage:           cfg.HardwarePercentage(),
 			PreventIdleSleep:             cfg.PreventIdleSleep(),
 			DisableChargingPreSleep:      cfg.DisableChargingPreSleep(),
 			PreventSystemSleep:           cfg.PreventSystemSleep(),

@@ -228,10 +228,12 @@ type calibrationStatus struct {
 }
 
 // applyCalibrationWithinLoop advances calibration phases using a provided charge reading.
+// hardwareFull is true when the reading came from the hardware fuel gauge and macOS
+// reports the battery as fully charged.
 // Returns true if calibration is active (non-idle & non-error & not paused).
 //
 //nolint:gocyclo
-func (d *Daemon) applyCalibrationWithinLoop(charge int) bool {
+func (d *Daemon) applyCalibrationWithinLoop(charge int, hardwareFull bool) bool {
 	d.calibrationMu.Lock()
 	defer d.calibrationMu.Unlock()
 	conf := d.conf
@@ -284,7 +286,7 @@ func (d *Daemon) applyCalibrationWithinLoop(charge int) bool {
 			}
 		}
 	case calibration.PhaseCharge:
-		if charge >= 100 {
+		if charge >= 100 || hardwareFull {
 			slog.Info("charge phase complete. starting hold phase", "holdDuration", time.Duration(st.HoldMinutes)*time.Minute)
 			st.Phase = calibration.PhaseHold
 			st.HoldEndTime = time.Now().Add(time.Duration(st.HoldMinutes) * time.Minute)
@@ -526,7 +528,7 @@ func (d *Daemon) getCalibrationStatus() *calibration.Status {
 	d.calibrationMu.Lock()
 	defer d.calibrationMu.Unlock()
 	st := d.calibrationState
-	charge, _ := d.smc.GetBatteryCharge()
+	charge, _ := d.currentCharge()
 	if charge < 0 {
 		charge = 0
 	} else if charge > 100 {

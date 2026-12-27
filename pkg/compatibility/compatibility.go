@@ -31,6 +31,7 @@ type Feature string
 const (
 	FeatureChargingControl    Feature = "charging control"
 	FeatureLowerLimit         Feature = "lower charge limit"
+	FeatureHardwarePercentage Feature = "hardware percentage"
 	FeatureSleepHooks         Feature = "sleep hooks"
 	FeatureMagSafeLED         Feature = "MagSafe LED control"
 	FeatureAdapterControl     Feature = "power adapter control"
@@ -75,6 +76,8 @@ func (c Capabilities) Supports(feature Feature) bool {
 		return c.ChargingControl
 	case FeatureLowerLimit:
 		return c.ChargingControl && c.ChargeControlMode != ChargeControlNative
+	case FeatureHardwarePercentage:
+		return c.ChargingControl && (c.ChargeControlMode == ChargeControlLegacy || c.ChargeControlMode == ChargeControlAdapter)
 	case FeatureSleepHooks:
 		return c.SleepHooks
 	case FeatureMagSafeLED:

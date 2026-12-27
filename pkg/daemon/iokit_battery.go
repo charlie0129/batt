@@ -74,6 +74,7 @@ typedef struct {
 	long long amperage;
 	long long cycle_count;
 	long long design_capacity;
+	long long raw_current_capacity;
 	long long raw_max_capacity;
 	long long system_voltage_in;
 	long long system_current_in;
@@ -93,6 +94,7 @@ static int battReadSmartBattery(battSmartBattery *out) {
 	out->amperage = battEntryInt(battery, CFSTR("Amperage"));
 	out->cycle_count = battEntryInt(battery, CFSTR("CycleCount"));
 	out->design_capacity = battEntryInt(battery, CFSTR("DesignCapacity"));
+	out->raw_current_capacity = battEntryInt(battery, CFSTR("AppleRawCurrentCapacity"));
 	out->raw_max_capacity = battEntryInt(battery, CFSTR("AppleRawMaxCapacity"));
 	CFDictionaryRef telemetry = battEntryDict(battery, CFSTR("PowerTelemetryData"));
 	if (telemetry != NULL) {
@@ -108,7 +110,7 @@ static int battReadSmartBattery(battSmartBattery *out) {
 // dictionary of the AppleSmartBattery entry. It returns 0 on success, 1 when
 // there is no AppleSmartBattery and 2 when the entry has no BatteryData
 // dictionary.
-static int battReadBatteryData(long long *design, long long *rawMax) {
+static int battReadBatteryData(long long *design, long long *rawMax, long long *rawCurrent) {
 	io_registry_entry_t battery = battCopyBattery();
 	if (battery == IO_OBJECT_NULL) {
 		return 1;
@@ -119,6 +121,7 @@ static int battReadBatteryData(long long *design, long long *rawMax) {
 		return 2;
 	}
 	*design = battDictInt(data, CFSTR("DesignCapacity"));
+	*rawCurrent = battDictInt(data, CFSTR("AppleRawCurrentCapacity"));
 	*rawMax = battDictInt(data, CFSTR("AppleRawMaxCapacity"));
 	CFRelease(data);
 	return 0;
@@ -133,13 +136,14 @@ var errNoSmartBattery = errors.New("no AppleSmartBattery in the IORegistry")
 // smartBattery is what the AppleSmartBattery IORegistry entry reports, in its
 // own units. A property the entry lacks reads as 0.
 type smartBattery struct {
-	IsCharging     bool
-	FullyCharged   bool
-	Voltage        int // mV
-	Amperage       int // mA, negative while discharging
-	CycleCount     int
-	DesignCapacity int // mAh
-	MaxCapacity    int // mAh, AppleRawMaxCapacity
+	IsCharging      bool
+	FullyCharged    bool
+	Voltage         int // mV
+	Amperage        int // mA, negative while discharging
+	CycleCount      int
+	DesignCapacity  int // mAh
+	CurrentCapacity int // mAh, AppleRawCurrentCapacity
+	MaxCapacity     int // mAh, AppleRawMaxCapacity
 	// SystemVoltageIn and SystemCurrentIn come from PowerTelemetryData: what
 	// the Mac draws from the power adapter, in mV and mA.
 	SystemVoltageIn int
@@ -159,6 +163,7 @@ func readSmartBattery() (smartBattery, error) {
 		Amperage:        int(raw.amperage),
 		CycleCount:      int(raw.cycle_count),
 		DesignCapacity:  int(raw.design_capacity),
+		CurrentCapacity: int(raw.raw_current_capacity),
 		MaxCapacity:     int(raw.raw_max_capacity),
 		SystemVoltageIn: int(raw.system_voltage_in),
 		SystemCurrentIn: int(raw.system_current_in),
@@ -167,8 +172,9 @@ func readSmartBattery() (smartBattery, error) {
 
 // batteryCapacities are battery capacities in mAh. 0 means unknown.
 type batteryCapacities struct {
-	Design int // DesignCapacity
-	Max    int // AppleRawMaxCapacity, what the battery holds when full today
+	Design  int // DesignCapacity
+	Current int // AppleRawCurrentCapacity
+	Max     int // AppleRawMaxCapacity, what the battery holds when full today
 }
 
 // readBatteryDataCapacities reads the mAh capacities from the BatteryData
@@ -176,10 +182,10 @@ type batteryCapacities struct {
 // from the dictionary is 0. Before macOS 27 the dictionary has
 // DesignCapacity but not AppleRawMaxCapacity.
 func readBatteryDataCapacities() (batteryCapacities, error) {
-	var design, rawMax C.longlong
-	switch C.battReadBatteryData(&design, &rawMax) {
+	var design, rawMax, rawCurrent C.longlong
+	switch C.battReadBatteryData(&design, &rawMax, &rawCurrent) {
 	case 0:
-		return batteryCapacities{Design: int(design), Max: int(rawMax)}, nil
+		return batteryCapacities{Design: int(design), Max: int(rawMax), Current: int(rawCurrent)}, nil
 	case 1:
 		return batteryCapacities{}, errNoSmartBattery
 	default:

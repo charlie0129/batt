@@ -9,7 +9,7 @@ import (
 
 func TestFillMissingCapacities(t *testing.T) {
 	// The BatteryData capacities of a MacBook Pro on macOS 27.2.
-	macOS27 := batteryCapacities{Design: 6075, Max: 5752}
+	macOS27 := batteryCapacities{Design: 6075, Max: 5752, Current: 4994}
 
 	tests := []struct {
 		name string
@@ -19,27 +19,28 @@ func TestFillMissingCapacities(t *testing.T) {
 		read    batteryCapacities
 		readErr error
 
-		wantRead   bool
-		wantDesign int
-		wantMax    int
+		wantRead    bool
+		wantDesign  int
+		wantMax     int
+		wantCurrent int
 	}{
 		{
-			name:     "macOS 27 moved both capacities into BatteryData",
+			name:     "macOS 27 moved capacities into BatteryData",
 			read:     macOS27,
-			wantRead: true, wantDesign: 6075, wantMax: 5752,
+			wantRead: true, wantDesign: 6075, wantMax: 5752, wantCurrent: 4994,
 		},
 		{
-			name: "earlier macOS reports both at the top level",
-			top:  smartBattery{DesignCapacity: 8694, MaxCapacity: 8573},
+			name: "earlier macOS reports all capacities at the top level",
+			top:  smartBattery{DesignCapacity: 8694, MaxCapacity: 8573, CurrentCapacity: 5000},
 			read: macOS27,
 			// BatteryData is not consulted, so nothing changes.
-			wantDesign: 8694, wantMax: 8573,
+			wantDesign: 8694, wantMax: 8573, wantCurrent: 5000,
 		},
 		{
 			name:     "only a missing capacity is filled in",
-			top:      smartBattery{DesignCapacity: 6000},
+			top:      smartBattery{DesignCapacity: 6000, MaxCapacity: 5752},
 			read:     macOS27,
-			wantRead: true, wantDesign: 6000, wantMax: 5752,
+			wantRead: true, wantDesign: 6000, wantMax: 5752, wantCurrent: 4994,
 		},
 		{
 			name:     "BatteryData without the capacities",
@@ -65,6 +66,9 @@ func TestFillMissingCapacities(t *testing.T) {
 			if read != tt.wantRead {
 				t.Errorf("BatteryData read = %v, want %v", read, tt.wantRead)
 			}
+			if b.CurrentCapacity != tt.wantCurrent {
+				t.Errorf("current = %d, want %d", b.CurrentCapacity, tt.wantCurrent)
+			}
 			if b.DesignCapacity != tt.wantDesign || b.MaxCapacity != tt.wantMax {
 				t.Errorf("capacities = %d/%d mAh, want %d/%d mAh", b.MaxCapacity, b.DesignCapacity, tt.wantMax, tt.wantDesign)
 			}
@@ -81,17 +85,19 @@ func TestSmartBatterySnapshot(t *testing.T) {
 		CycleCount:      67,
 		DesignCapacity:  6075,
 		MaxCapacity:     5752,
+		CurrentCapacity: 4994,
 		SystemVoltageIn: 20152,
 		SystemCurrentIn: 30,
 	}.snapshot()
 	want := BatterySnapshot{
-		Voltage:        12.26,
-		Amperage:       -0.284,
-		CycleCount:     67,
-		DesignCapacity: 6075,
-		MaxCapacity:    5752,
-		InputVoltage:   20.152,
-		InputAmperage:  0.03,
+		Voltage:         12.26,
+		Amperage:        -0.284,
+		CycleCount:      67,
+		DesignCapacity:  6075,
+		MaxCapacity:     5752,
+		CurrentCapacity: 4994,
+		InputVoltage:    20.152,
+		InputAmperage:   0.03,
 	}
 	if got != want {
 		t.Fatalf("snapshot() = %+v, want %+v", got, want)
@@ -164,6 +170,9 @@ func TestDarwinBatteryInfoReportsCapacities(t *testing.T) {
 	b, err := darwinBatteryInfo{}.Snapshot()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, ok := b.HardwareCharge(); !ok {
+		t.Fatalf("missing raw capacities: %+v", b)
 	}
 	if b.DesignCapacity <= 0 || b.MaxCapacity <= 0 || b.Health() <= 0 || b.Voltage <= 0 {
 		t.Fatalf("design capacity %d mAh, full-charge capacity %d mAh, health %d%%, voltage %.3f V; want all positive",

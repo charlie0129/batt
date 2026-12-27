@@ -28,6 +28,8 @@ void BattApplyTooltips(BattMenuController *controller) {
         NSLocalizedString(@"Disable MagSafe LED control. The LED will stay in its default state (mostly orange).", nil));
     SetTooltip(controller, BattItemMagSafeAlwaysOff,
         NSLocalizedString(@"Force the MagSafe LED to stay off regardless of charging state.", nil));
+    SetTooltip(controller, BattItemHardwarePercentage,
+        NSLocalizedString(@"Use the battery fuel gauge for charge limits. If raw capacities are unavailable, batt uses the macOS percentage.", nil));
     SetTooltip(controller, BattItemPreventIdleSleep,
         NSLocalizedString(@"Set whether to prevent idle sleep during a charging session.\n\n"
          "Due to macOS limitations, batt will be paused when your computer goes to sleep. As a result, when you are in a charging session and your computer goes to sleep, there is no way for batt to stop charging (since batt is paused by macOS) and the battery will charge to 100%. This option, together with \"Disable Charging before Sleep\", will prevent this from happening.\n\n"

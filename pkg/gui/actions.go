@@ -31,6 +31,11 @@ func (c *menuController) handleAction(item menuItem, checked bool) {
 		c.setMagSafeMode(config.ControlMagSafeModeDisabled)
 	case itemMagSafeAlwaysOff:
 		c.setMagSafeMode(config.ControlMagSafeModeAlwaysOff)
+	case itemHardwarePercentage:
+		if _, err := c.api.SetHardwarePercentage(checked); err != nil {
+			slog.Error("Failed to set hardware percentage", "error", err)
+			showAlert(tr("Failed to set hardware percentage"), err.Error())
+		}
 	case itemPreventIdleSleep:
 		c.setPreventIdleSleep(checked)
 	case itemDisableChargingPreSleep:

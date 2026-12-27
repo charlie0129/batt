@@ -159,3 +159,6 @@
 "This enables macOS’s global no-sleep setting while adapter input is disabled. Your Mac may remain awake with the lid closed, overheat in a bag, or drain its battery. Use this only when the Mac is monitored. Continue?" = "这会在适配器供电关闭期间启用 macOS 的全局禁止休眠设置。Mac 可能在合盖状态下保持唤醒、在包内过热或耗尽电量。仅在有人看管时使用。是否继续？";
 "Enable No-drain?" = "启用\"不放电\"？";
 "batt must restart powerd when this policy changes. batt waits until other applications stop preventing sleep before restarting, but a restart can still interrupt power-related activity. The regular native limit is used until the policy can be applied. Continue?" = "更改此策略时 batt 必须重启 powerd。batt 会等其它应用停止阻止休眠后再重启，但重启仍可能中断电源相关活动。在策略生效前将使用常规原生上限。是否继续？";
+"Use Hardware Percentage" = "使用硬件电量百分比";
+"Use the battery fuel gauge for charge limits. If raw capacities are unavailable, batt uses the macOS percentage." = "使用电池电量计的读数来限制充电。无法读取原始容量时，batt 会使用 macOS 的电量百分比。";
+"Failed to set hardware percentage" = "无法设置硬件电量百分比";

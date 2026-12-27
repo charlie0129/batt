@@ -97,6 +97,7 @@ static NSMenu *AddSubmenu(BattMenuController *controller,
             [self item:BattItemMagSafeAlwaysOff].state = identifier == BattItemMagSafeAlwaysOff
                 ? NSControlStateValueOn : NSControlStateValueOff;
             break;
+        case BattItemHardwarePercentage:
         case BattItemPreventIdleSleep:
         case BattItemDisableChargingPreSleep:
         case BattItemPreventSystemSleep:
@@ -241,6 +242,8 @@ void BattBuildMenu(BattMenuController *controller, NSString *version) {
     [magSafe addItem:ActionItem(controller, NSLocalizedString(@"Disable", nil), @"", BattItemMagSafeDisabled)];
     [magSafe addItem:ActionItem(controller, NSLocalizedString(@"Always-off", nil), @"", BattItemMagSafeAlwaysOff)];
 
+    [advanced addItem:ActionItem(controller, NSLocalizedString(@"Use Hardware Percentage", nil), @"",
+                                  BattItemHardwarePercentage)];
     [advanced addItem:ActionItem(controller, NSLocalizedString(@"Prevent Idle Sleep when Charging", nil), @"",
                                   BattItemPreventIdleSleep)];
     [advanced addItem:ActionItem(controller, NSLocalizedString(@"Disable Charging before Sleep", nil), @"",
