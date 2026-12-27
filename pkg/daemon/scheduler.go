@@ -124,25 +124,20 @@ func (s *Scheduler) Postpone(d time.Duration) error {
 	}
 
 	s.mu.Lock()
-	if s.schedule == nil || s.nextRun.IsZero() {
+	if s.schedule == nil || s.nextRun.IsZero() || !s.running {
 		s.mu.Unlock()
 		return fmt.Errorf("no active schedule to postpone")
 	}
-	orig := s.nextRun
-	next := s.schedule.Next(orig).Truncate(time.Second)
-	running := s.running
-	s.mu.Unlock()
-
-	if !running {
-		return fmt.Errorf("no active schedule to postpone")
-	}
-
-	pp := orig.Add(d).Truncate(time.Second)
+	next := s.schedule.Next(s.nextRun).Truncate(time.Second)
+	pp := s.nextRun.Add(d).Truncate(time.Second)
 	if pp.Compare(next) >= 0 {
+		s.mu.Unlock()
 		return fmt.Errorf("postpone duration too long")
 	}
+	s.nextRun = pp
+	s.mu.Unlock()
 
-	s.trySendControl(ctrlPostpone, pp)
+	s.trySendControl(ctrlPostpone, nil)
 	return nil
 }
 
@@ -264,11 +259,7 @@ func (s *Scheduler) runScheduled(stopCh <-chan struct{}) {
 					s.schedule = sh
 					s.nextRun = sh.Next(time.Now())
 					s.mu.Unlock()
-				case ctrlPostpone: // only postpone current run
-					pp := msg.data.(time.Time)
-					timer.Reset(time.Until(pp))
-					continue
-				case ctrlSkip:
+				case ctrlPostpone, ctrlSkip:
 					timer.Stop()
 				case ctrlWake:
 					if !timer.Stop() {
