@@ -206,3 +206,45 @@ func TestSchedulerRestartsAfterStop(t *testing.T) {
 		t.Fatalf("scheduler should be running after restart")
 	}
 }
+
+func TestSchedulerPostponeSurvivesWakeUp(t *testing.T) {
+	notifyCh := make(chan struct{}, 4)
+	taskCh := make(chan struct{}, 1)
+	s := NewScheduler(func() error {
+		taskCh <- struct{}{}
+		return nil
+	}, nil, func(any) { notifyCh <- struct{}{} }, nil)
+	if err := s.Schedule("@every 24h"); err != nil {
+		t.Fatalf("Schedule returned error: %v", err)
+	}
+
+	orig := time.Now().Add(500 * time.Millisecond)
+	s.mu.Lock()
+	s.nextRun = orig
+	s.mu.Unlock()
+	s.Start()
+	defer s.Stop()
+
+	select {
+	case <-notifyCh:
+	case <-time.After(time.Second):
+		t.Fatalf("did not receive before-run notification in time")
+	}
+
+	for i := 1; i <= 2; i++ {
+		if err := s.Postpone(time.Hour); err != nil {
+			t.Fatalf("Postpone returned error: %v", err)
+		}
+		want := orig.Add(time.Duration(i) * time.Hour)
+		if got, _ := s.Status(); got.Sub(want).Abs() > 2*time.Second {
+			t.Errorf("next run after postpone %d = %v, want %v", i, got, want)
+		}
+	}
+
+	s.HandleWakeUp()
+	select {
+	case <-taskCh:
+		t.Errorf("task ran at its original time after a wake-up")
+	case <-time.After(time.Second):
+	}
+}
