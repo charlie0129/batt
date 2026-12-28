@@ -44,7 +44,7 @@ You can choose either one. Please do not use both at the same time to avoid conf
 ### Homebrew
 
 !!! warning "Important"
-    If you previously ran `batt` v0.7.3 or earlier with `sudo brew services`, follow the [one-time service-label migration](faq.md#homebrew-service-label-migration) before starting the service. When the Homebrew formula moved from v0.7.3 to v0.7.5, its service label changed from `cc.chlc.batt` to `homebrew.mxcl.batt`.
+    If you previously ran `batt` v0.7.3 or earlier with `sudo brew services`, follow the [one-time service-label migration](faq.md#homebrew-service-label-migration) before starting the service. When the Homebrew formula moved from v0.7.3 to v0.7.5, its service label changed from `cc.chlc.batt` to `homebrew.mxcl.batt` (`sh.brew.batt` on newer Homebrew versions).
 
 1. `brew install batt`
 2. `sudo brew services start batt`
