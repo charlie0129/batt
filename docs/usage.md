@@ -278,4 +278,4 @@ To force the MagSafe LED to stay off, run `sudo batt magsafe-led always-off`.
 
 ### Check logs
 
-Logs are directed to `/tmp/batt.log`, or `/var/log/batt.log` if installed v0.7.5+ using Homebrew. If something goes wrong, you can check the logs to see what happened. Raise an issue with the logs attached.
+Logs are directed to `/tmp/batt.log`, or `/opt/homebrew/var/log/batt.log` if installed v0.7.5+ using Homebrew. If something goes wrong, you can check the logs to see what happened. Raise an issue with the logs attached.

@@ -21,7 +21,7 @@ In a default installation (`batt install` or the GUI daemon installer), `batt` u
 | `/tmp/batt.log` | Temporary daemon log | Cleaned by macOS on reboot |
 | `/var/run/batt.sock` | Runtime communication socket between the client and daemon | Runtime-only; cleared on reboot and recreated when the daemon starts |
 
-These are the default locations. If you installed `batt` via Homebrew, Homebrew Services manages its own service registration, may use `/opt/homebrew/etc/batt.json` (with state files such as `batt.state.json` and `batt.sleep.json` stored alongside the configuration file), and logs to `/var/log/batt.log` on v0.7.5+. Separately, the installed application or CLI binary itself remains where you installed it (for example, `/Applications/batt.app`, `/usr/local/bin/batt`, or `/opt/homebrew/bin/batt`) until removed.
+These are the default locations. If you installed `batt` via Homebrew, Homebrew Services manages its own service registration, may use `/opt/homebrew/etc/batt.json` (with state files such as `batt.state.json` and `batt.sleep.json` stored alongside the configuration file), and logs to `/opt/homebrew/var/log/batt.log` on v0.7.5+. Separately, the installed application or CLI binary itself remains where you installed it (for example, `/Applications/batt.app`, `/usr/local/bin/batt`, or `/opt/homebrew/bin/batt`) until removed.
 
 Note that quitting the GUI app only closes the menu bar client and leaves the background daemon running. To stop the daemon and remove `batt` completely, see [How to uninstall?](#how-to-uninstall).
 
@@ -77,7 +77,7 @@ bash <(curl -fsSL https://github.com/charlie0129/batt/raw/master/hack/install.sh
 
 ##### Homebrew service-label migration
 
-If you previously ran `batt` v0.7.3 or earlier with `sudo brew services`, use the following commands once. When the Homebrew formula moved from v0.7.3 to v0.7.5, its service label changed from `cc.chlc.batt` to `homebrew.mxcl.batt`, and `brew services stop batt` may not stop the job registered under the old label. The old job must be booted out before its plist is removed; deleting the plist alone does not unregister a running job from `launchd`.
+If you previously ran `batt` v0.7.3 or earlier with `sudo brew services`, use the following commands once. When the Homebrew formula moved from v0.7.3 to v0.7.5, its service label changed from `cc.chlc.batt` to `homebrew.mxcl.batt` (`sh.brew.batt` on newer Homebrew versions), and `brew services stop batt` may not stop the job registered under the old label. The old job must be booted out before its plist is removed; deleting the plist alone does not unregister a running job from `launchd`.
 
 ```bash
 sudo brew services stop batt
