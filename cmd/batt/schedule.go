@@ -75,10 +75,7 @@ func newSchedulePostponeCommand() *cobra.Command {
 If no duration is provided, defaults to 1 hour.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			d := time.Hour // default
-			if duration != 0 {
-				d = duration
-			}
+			d := duration
 			if len(args) > 0 {
 				parsed, err := time.ParseDuration(args[0])
 				if err != nil {
